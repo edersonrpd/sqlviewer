@@ -193,6 +193,8 @@ export function parsearConsulta(texto: string): ResultadoParse {
   const nomes = nomesUnicos(cabecalho, avisos);
   const qtd = nomes.length;
 
+  const reunidos = qtd > 1 ? reunirQuebrasSemAspas(registros, qtd) : 0;
+
   const linhas: Valor[][] = [];
   const divergentes: number[] = [];
   const vaziasNoMeio: number[] = [];
@@ -210,6 +212,14 @@ export function parsearConsulta(texto: string): ResultadoParse {
     linhas.push(campos);
   }
 
+  if (reunidos > 0) {
+    avisos.push({
+      tipo: "quebras-reunidas",
+      mensagem:
+        `${reunidos} registro(s) tinham quebra de linha dentro de um valor sem aspas (ex.: textos de log copiados ` +
+        `de outro cliente SQL); as linhas foram reunidas no mesmo campo.`,
+    });
+  }
   if (divergentes.length > 0) {
     avisos.push({
       tipo: "colunas-divergentes",
@@ -231,6 +241,37 @@ export function parsearConsulta(texto: string): ResultadoParse {
   });
 
   return { colunas, linhas, avisos };
+}
+
+/**
+ * Clientes SQL que copiam sem aspas (ex.: CitelSQL) deixam a quebra de linha de um valor
+ * "solta" no texto, partindo o registro em vários. Quando um registro tem menos campos que
+ * o cabeçalho e, somando as linhas seguintes (cada quebra volta para dentro do último
+ * campo), chega exatamente ao número de colunas, os pedaços são reunidos. Se não fechar
+ * exato, nada é alterado e o registro segue como divergente. Retorna quantos foram reunidos.
+ */
+function reunirQuebrasSemAspas(registros: Registro[], qtd: number): number {
+  let reunidos = 0;
+  for (let r = 1; r < registros.length; r++) {
+    const reg = registros[r];
+    if (reg.vazio || reg.campos.length >= qtd) continue;
+    let total = reg.campos.length;
+    let fim = r;
+    while (total < qtd && fim + 1 < registros.length) {
+      fim++;
+      total += registros[fim].campos.length - 1;
+    }
+    if (total !== qtd || fim === r) continue;
+    const campos = [...reg.campos];
+    for (let k = r + 1; k <= fim; k++) {
+      const [primeiro, ...resto] = registros[k].campos;
+      campos[campos.length - 1] = `${campos[campos.length - 1] ?? "NULL"}\n${primeiro ?? "NULL"}`;
+      campos.push(...resto);
+    }
+    registros.splice(r, fim - r + 1, { campos, linha: reg.linha, vazio: false });
+    reunidos++;
+  }
+  return reunidos;
 }
 
 function* valoresDaColuna(linhas: Valor[][], j: number): Generator<Valor> {

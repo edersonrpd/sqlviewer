@@ -179,3 +179,25 @@ describe("entradas vazias", () => {
     expect(r.linhas).toEqual([]);
   });
 });
+
+describe("quebra de linha em valor sem aspas (CitelSQL)", () => {
+  const log = ["...", "...", "...", "", "-----", "", "-----"].join("\n");
+  const cab = ">>FATGOR\tAUTOINCREM\tFGO_NUMDOC\t>>FATAUT\tFAT_LOGDTA\tFAT_LOGMSG\tFAT_ETIMKP\tFAT_STAHUB";
+  const reg = (id: string) => `\t${id}\t000003009106\t\t2026-11-30 11:46:02\t${log}\tMERCADO LIVRE\tN`;
+  const texto = [cab, reg("001"), reg("002")].join("\n") + "\n";
+
+  it("reúne as linhas do valor e não gera avisos de divergência", () => {
+    const r = parsearConsulta(texto);
+    expect(r.linhas).toHaveLength(2);
+    expect(r.avisos.map((a) => a.tipo)).toEqual(["quebras-reunidas"]);
+    expect(col(r, "FAT_LOGMSG").valores).toEqual([log, log]);
+    expect(col(r, "FAT_ETIMKP").valores).toEqual(["MERCADO LIVRE", "MERCADO LIVRE"]);
+    expect(col(r, "AUTOINCREM").valores).toEqual(["001", "002"]);
+  });
+
+  it("não reúne quando a soma não fecha com o cabeçalho", () => {
+    const r = parsearConsulta("A\tB\tC\n1\t2\n3\t4\t5\t6\n");
+    expect(r.avisos.map((a) => a.tipo)).toEqual(["colunas-divergentes"]);
+    expect(r.linhas).toHaveLength(2);
+  });
+});
