@@ -12,7 +12,7 @@ const ORDEM_TIPOS: TipoColuna[] = ["texto", "decimal", "inteiro", "data", "datah
 export function ResumoConsulta({ aba, onTrocarPerfil }: { aba: Aba; onTrocarPerfil: (perfilId: string | null) => void }) {
   const { dados, deteccao } = aba;
   // o aviso de "separada do JOIN" é só informativo: não abre o painel sozinho (ocupa espaço da grade)
-  const [aberto, setAberto] = useState(dados.avisos.some((a) => a.tipo !== "separacao") || deteccao.tipo === "combinada");
+  const [aberto, setAberto] = useState(dados.avisos.some((a) => a.tipo !== "separacao" && a.tipo !== "quebras-reunidas") || deteccao.tipo === "combinada");
   const [tipoAberto, setTipoAberto] = useState<TipoColuna | null>(null);
 
   const porTipo = new Map<TipoColuna, string[]>();
