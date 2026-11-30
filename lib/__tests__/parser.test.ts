@@ -201,3 +201,33 @@ describe("quebra de linha em valor sem aspas (CitelSQL)", () => {
     expect(r.linhas).toHaveLength(2);
   });
 });
+
+describe("CSV copiado do CitelSQL", () => {
+  const json = String.raw`{\"a\":\"x\, y\"\,\"b\":null}`;
+  const log = String.raw`...\r...\r\r\n-----\r\n\r\n-----\r\n`;
+  const cab = '">>FATGOR","AUTOINCREM","FGO_SERIE_","LOG_JSON",">>FATAUT","FAT_LOGMSG","FAT_ETIMKP"';
+  const reg = (id: string) => `"","${id}","\\\\N","${json}","","${log}","MERCADO LIVRE"`;
+  const texto = [cab, reg("001"), reg("002")].join("\n") + "\n";
+
+  it("detecta o CSV e decodifica escapes com barra", () => {
+    const r = parsearConsulta(texto);
+    expect(r.avisos).toEqual([]);
+    expect(r.colunas.map((c) => c.nome)).toEqual([">>FATGOR", "AUTOINCREM", "FGO_SERIE_", "LOG_JSON", ">>FATAUT", "FAT_LOGMSG", "FAT_ETIMKP"]);
+    expect(col(r, "AUTOINCREM").valores).toEqual(["001", "002"]);
+    expect(col(r, "FGO_SERIE_").valores).toEqual([null, null]);
+    expect(col(r, "LOG_JSON").valores[0]).toBe('{"a":"x, y","b":null}');
+    expect(col(r, "FAT_LOGMSG").valores[0]).toBe("...\r...\r\r\n-----\r\n\r\n-----\r\n");
+    expect(col(r, ">>FATGOR").valores).toEqual(["", ""]);
+  });
+
+  it("aceita CSV padrão com aspas dobradas e campos sem aspas", () => {
+    const r = parsearConsulta('ID,NOME,OBS\n1,"Ana ""A""","a,b"\n2,Bia,\n');
+    expect(r.avisos).toEqual([]);
+    expect(r.linhas).toEqual([["1", 'Ana "A"', "a,b"], ["2", "Bia", ""]]);
+  });
+
+  it("TSV com vírgulas nos valores continua TSV", () => {
+    const r = parsearConsulta("A\tB\n1,2\t3");
+    expect(r.linhas).toEqual([["1,2", "3"]]);
+  });
+});

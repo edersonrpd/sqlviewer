@@ -8,6 +8,10 @@ import type { Aviso, Coluna, ResultadoParse, TipoColuna, Valor } from "./tipos";
  * - Um campo entre aspas pode conter TAB e quebra de linha.
  * - `\N` ou `NULL` sem aspas = NULL; `"NULL"` entre aspas = texto; `""` = string vazia.
  *
+ * - Também aceita CSV (vírgula) com aspas, como o "Copiar como CSV" do CitelSQL: lá o escape é
+ *   com barra (`\"`, `\,`, `\\`, `\r`, `\n`, `\t`) e `"\\N"` é NULL. Sem escapes de barra,
+ *   segue o CSV padrão (`""` = aspa).
+ *
  * Todo valor é mantido como a string original; os tipos inferidos servem só
  * para exibir, ordenar e calcular.
  */
@@ -111,6 +115,88 @@ export function tokenizar(texto: string): Registro[] {
   return registros;
 }
 
+/** Cabeçalho (primeira linha não vazia) separado por vírgulas e sem TAB indica CSV. */
+export function pareceCsv(texto: string): boolean {
+  const primeira = texto.replace(/^\uFEFF/, "").split(/\r?\n|\r/).find((l) => l.trim() !== "");
+  if (!primeira || primeira.includes("\t")) return false;
+  if (/^"[^"]*"\s*,\s*"/.test(primeira) || /","/.test(primeira)) return true;
+  // cabeçalho sem aspas: só nomes de coluna simples separados por vírgula
+  return /^\s*[\w.>]+(\s*,\s*[\w.>]+)+\s*$/.test(primeira);
+}
+
+const ESCAPES: Record<string, string> = { n: "\n", r: "\r", t: "\t", "0": "\0" };
+
+/** Tokeniza CSV separado por vírgula, com aspas; aceita escape com barra ou `""`. */
+export function tokenizarCsv(texto: string): Registro[] {
+  const barra = /\\[",]|"\\\\N"/.test(texto);
+  const registros: Registro[] = [];
+  const n = texto.length;
+  let i = texto.charCodeAt(0) === 0xfeff ? 1 : 0;
+  let linha = 1;
+  let campos: Valor[] = [];
+  let inicioRegistro = 1;
+  let algumCitado = false;
+
+  const fechar = () => {
+    const vazio = !algumCitado && campos.length === 1 && (campos[0] ?? "x").trim() === "";
+    registros.push({ campos, linha: inicioRegistro, vazio });
+    campos = [];
+    algumCitado = false;
+  };
+
+  while (i < n) {
+    if (campos.length === 0) inicioRegistro = linha;
+    let valor: Valor;
+    if (texto[i] === '"') {
+      algumCitado = true;
+      i++;
+      let v = "";
+      while (i < n) {
+        const c = texto[i];
+        if (barra && c === "\\" && i + 1 < n) {
+          const e = texto[i + 1];
+          v += ESCAPES[e] ?? e;
+          if (e === "\n") linha++;
+          i += 2;
+          continue;
+        }
+        if (c === '"') {
+          if (texto[i + 1] === '"') {
+            v += '"';
+            i += 2;
+            continue;
+          }
+          i++;
+          break;
+        }
+        if (c === "\n") linha++;
+        v += c;
+        i++;
+      }
+      // tolera caracteres soltos até o separador
+      while (i < n && texto[i] !== "," && texto[i] !== "\n" && texto[i] !== "\r") v += texto[i++];
+      valor = barra && v === "\\N" ? null : v;
+    } else {
+      const inicio = i;
+      while (i < n && texto[i] !== "," && texto[i] !== "\n" && texto[i] !== "\r") i++;
+      const bruto = texto.slice(inicio, i);
+      valor = bruto.trim() === "\\N" || bruto.trim() === "NULL" ? null : bruto;
+    }
+    campos.push(valor);
+    if (i >= n) break;
+    if (texto[i] === ",") {
+      i++;
+      if (i === n) campos.push("");
+      continue;
+    }
+    i += texto[i] === "\r" && texto[i + 1] === "\n" ? 2 : 1;
+    linha++;
+    fechar();
+  }
+  if (campos.length > 0) fechar();
+  return registros;
+}
+
 const RE_DECIMAL = /^-?\d+\.\d+$/;
 const RE_INTEIRO = /^-?(0|[1-9]\d{0,14})$/;
 const RE_DATA = /^\d{4}-\d{2}-\d{2}$/;
@@ -178,7 +264,7 @@ function listarLinhas(linhas: number[]): string {
 
 export function parsearConsulta(texto: string): ResultadoParse {
   const avisos: Aviso[] = [];
-  const registros = tokenizar(texto);
+  const registros = pareceCsv(texto) ? tokenizarCsv(texto) : tokenizar(texto);
 
   // ignora linhas totalmente vazias no final (e no início, antes do cabeçalho)
   while (registros.length > 0 && registros[registros.length - 1].vazio) registros.pop();
