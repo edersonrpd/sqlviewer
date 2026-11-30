@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { estadoInicial, reducer, type Acao } from "@/lib/estado";
-import { separarPorMarcadores } from "@/lib/join";
+import { partesComRegistros, separarPorMarcadores } from "@/lib/join";
 import { parsearConsulta } from "@/lib/parser";
 import { lerSessao, nomeArquivoEscolhido, nomeArquivoSessao, serializarSessao } from "@/lib/sessao";
 import { analisarProcedure, pareceProcedure } from "@/lib/procedure";
@@ -40,7 +40,8 @@ export function SqlViewerApp() {
     if (dados.colunas.length === 0) return "Nada para visualizar: cole o resultado da consulta com a linha de cabeçalho.";
     // resultado do JOIN sugerido (com marcadores >>TABELA): uma aba por tabela
     const partes = separarPorMarcadores(dados);
-    if (partes) dispatch({ tipo: "criarVarias", dados: partes.map((p) => p.dados) });
+    // tabelas sem nenhum registro (ex.: item sem KIT, pedido sem FATAUT) não abrem aba vazia
+    if (partes) dispatch({ tipo: "criarVarias", dados: partesComRegistros(partes).map((p) => p.dados) });
     else dispatch({ tipo: "criar", dados });
     return null;
   }, []);

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { estadoInicial, reducer } from "../estado";
-import { separarPorMarcadores, sqlJoin } from "../join";
+import { partesComRegistros, separarPorMarcadores, sqlJoin } from "../join";
 import { parsearConsulta } from "../parser";
 import { dadosComColunasLigadas, relacionadosDoRegistro, relacoesPendentes } from "../relacionados";
 import { montarTela } from "../tela";
@@ -185,5 +185,23 @@ describe("produtos de várias marcas", () => {
     expect(relacionadosDoRegistro(marcas, 0, s.abas)).toMatchObject([{ rotulo: "Itens da marca", quantidade: 2 }]);
     expect(relacionadosDoRegistro(marcas, 1, s.abas)).toMatchObject([{ quantidade: 1 }]);
     expect(itens.dados.colunas.map((c) => c.nome)).toContain("MAR_DESMAR");
+  });
+});
+
+describe("partes sem registros", () => {
+  it("não abre aba para tabela vazia (NULL ou texto vazio) e cita no aviso", () => {
+    const texto = [
+      ">>FATGOR\tFGO_NUMDOC\t>>GERMAT\tGMT_CODITE\t>>FATAUT\tFAT_NUMDOC",
+      "\t001\t\t\t\\N\t\\N",
+      "\t002\t\t\t\\N\t\\N",
+    ].join("\n");
+    const partes = partesComRegistros(separarPorMarcadores(parsearConsulta(texto))!);
+    expect(partes.map((p) => p.tabela)).toEqual(["FATGOR"]);
+    expect(partes[0].dados.avisos.find((a) => a.tipo === "separacao")!.mensagem).toContain("Sem registros (aba não aberta): GERMAT, FATAUT.");
+  });
+
+  it("se todas estiverem vazias, mantém a primeira", () => {
+    const partes = partesComRegistros(separarPorMarcadores(parsearConsulta(">>A\tX\t>>B\tY\n\t\\N\t\t\\N"))!);
+    expect(partes.map((p) => p.tabela)).toEqual(["A"]);
   });
 });
