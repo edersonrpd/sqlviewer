@@ -146,9 +146,30 @@ export type ParteSeparada = { tabela: string; dados: ResultadoParse };
 
 /**
  * Separa um resultado com marcadores `>>TABELA` em um resultado por tabela.
- * Linhas totalmente NULL (LEFT JOIN sem correspondência) e repetidas são removidas.
+ * Linhas totalmente NULL/vazias (LEFT JOIN sem correspondência; o CitelSQL copia NULL
+ * como texto vazio) e repetidas são removidas.
  * Retorna null quando o resultado não tem marcadores.
  */
+/**
+ * Só as partes com registros (ex.: item que não é KIT não abre uma aba GERMAT vazia).
+ * As tabelas sem registros são citadas no aviso de separação das que abriram.
+ * Se nenhuma tiver registros, mantém a primeira para mostrar o resultado.
+ */
+export function partesComRegistros(partes: ParteSeparada[]): ParteSeparada[] {
+  const vazias = partes.filter((p) => p.dados.linhas.length === 0).map((p) => p.tabela);
+  if (vazias.length === 0) return partes;
+  const cheias = partes.filter((p) => p.dados.linhas.length > 0);
+  if (cheias.length === 0) return partes.slice(0, 1);
+  const nota = ` Sem registros (aba não aberta): ${vazias.join(", ")}.`;
+  return cheias.map((p) => ({
+    ...p,
+    dados: {
+      ...p.dados,
+      avisos: p.dados.avisos.map((a) => (a.tipo === "separacao" ? { ...a, mensagem: a.mensagem + nota } : a)),
+    },
+  }));
+}
+
 export function separarPorMarcadores(dados: ResultadoParse): ParteSeparada[] | null {
   const marcadores = dados.colunas
     .map((c, j) => ({ j, nome: c.original }))
@@ -163,7 +184,7 @@ export function separarPorMarcadores(dados: ResultadoParse): ParteSeparada[] | n
     let repetidas = 0;
     for (const l of dados.linhas) {
       const parte = js.map((j) => l[j]);
-      if (parte.every((v) => v === null)) continue;
+      if (parte.every((v) => v === null || v === "")) continue;
       const assinatura = JSON.stringify(parte);
       if (vistas.has(assinatura)) {
         repetidas++;
