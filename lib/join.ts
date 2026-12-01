@@ -61,7 +61,13 @@ export function sqlJoin(dados: ResultadoParse, registro: number, perfilId: strin
   const jChave = nomeChave ? dados.colunas.findIndex((c) => c.nome === nomeChave) : -1;
   const valorChave = jChave >= 0 ? chaveRelacao(dados.linhas[registro]?.[jChave] ?? null) : null;
   if (!nomeChave || valorChave === null) return null;
-  return sqlJoinPor(perfil.id, nomeChave, [valorChave], (nome) => dados.colunas.some((c) => c.nome === nome));
+  // chave composta (ex.: nº da NF-e + empresa + cliente + série): as demais colunas preenchidas entram no WHERE
+  const filtros = (perfil.chaveExtras ?? []).flatMap((col) => {
+    const j = dados.colunas.findIndex((c) => c.nome === col);
+    const v = j >= 0 ? chaveRelacao(dados.linhas[registro]?.[j] ?? null) : null;
+    return v === null ? [] : [{ coluna: col, valores: [v] }];
+  });
+  return sqlJoinPor(perfil.id, nomeChave, [valorChave], (nome) => dados.colunas.some((c) => c.nome === nome), filtros);
 }
 
 /**
