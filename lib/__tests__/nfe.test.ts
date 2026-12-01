@@ -25,13 +25,14 @@ describe("lerNFe", () => {
   });
 });
 
-function cenario(o: { qtd?: string; cep?: string; valfat?: string; semXml?: boolean; frete?: string } = {}) {
+function cenario(o: { qtd?: string; cep?: string; valfat?: string; semXml?: boolean; frete?: string; tipo?: string; doc?: string } = {}) {
   const fgo = csv([
     ["AUTOINCREM", "FGO_NUMDOC", "FGO_ESPDOC", "FGO_JAFATU", "FGO_CODEMP", "FGO_CODCLI", "FGO_NUMFAT", "FGO_VALFAT", "FGO_VLRCON", "FGO_TOTPRO", "FGO_TOTFRE", "FGO_CEPETR", "FGO_NUMPOK"],
     ["00100000000000009001", "000000009001", "PD", "1", "003", "00217599", "000000019532", o.valfat ?? "111.44", "111.44", "84.45", "26.99", "89830000", "MLB_SHML1"],
   ]);
   const fdo = csv([["FDO_SEQGER", "FDO_CODITE", "FDO_QTDITE", "FDO_TOTITE", "FDO_DESCRI"], ["00100000000000009001", "36525", o.qtd ?? "1.0000", "84.45", "BANQUETA"]]);
-  const cli = csv([["CLI_CODCLI", "CLI_CGCCPF", "CLI_C_E_P_"], ["00217599", "33000662987", o.cep ?? "89830000"]]);
+  // como no Autcom: CLI_CGCCPF é o tipo de pessoa (2 = CPF) e o número fica em CLI_C_G_C_
+  const cli = csv([["CLI_CODCLI", "CLI_CGCCPF", "CLI_C_G_C_", "CLI_C_E_P_"], ["00217599", o.tipo ?? "2", o.doc ?? "33000662987", o.cep ?? "89830000"]]);
   const log = csv([["ID", "LOG_PEDIDO", "LOG_VLRCON", "LOG_VERIFICADO", "LOG_JSON"], ["1", "MLB_SHML1", "111.44", "N", `{""totalFreightPrice"":${o.frete ?? "26.99"}}`]]);
   const textos = [fgo, fdo, cli, log, fixture("exemplo-lognfe-19532.txt"), ...(o.semXml ? [] : [fixture("exemplo-xmlnfe.txt")])];
   let s = estadoInicial;
@@ -55,7 +56,7 @@ describe("diagnóstico: XML da NF-e × pedido", () => {
       "ok: XML autorizado (cStat 100), protocolo 135265251439057",
       "ok: Valor da nota no XML igual ao do pedido (R$ 111,44)",
       "ok: 1 item(ns) do XML iguais aos do pedido (código, quantidade e valor)",
-      "ok: Destinatário do XML confere (CPF/CNPJ, CEP do destinatário, CEP de entrega)",
+      "ok: Destinatário do XML confere (CPF/CNPJ, tipo de pessoa, CEP do destinatário, CEP de entrega)",
       "ok: Frete igual no HUB e no pedido (R$ 26,99)",
     ]);
   });
@@ -68,6 +69,13 @@ describe("diagnóstico: XML da NF-e × pedido", () => {
     expect(achado(/Itens do XML/).detalhe).toBe("Item 36525: quantidade 1 no XML, 2 no pedido");
     expect(achado(/Destinatário/).detalhe).toBe("CEP do destinatário: 89830000 no XML, 89830001 em CLI_C_E_P_");
     expect(achado(/Frete/)).toMatchObject({ nivel: "info", detalhe: expect.stringContaining("HUB (totalFreightPrice): R$ 10,00") });
+  });
+
+  it("CPF/CNPJ vem de CLI_C_G_C_ e o tipo de pessoa de CLI_CGCCPF", () => {
+    const outro = achadosDe(cenario({ doc: "11122233344" })).find((a) => /Destinatário/.test(a.titulo))!;
+    expect(outro.detalhe).toBe("CPF/CNPJ: 33000662987 no XML, 11122233344 em CLI_C_G_C_");
+    const cnpj = achadosDe(cenario({ tipo: "1" })).find((a) => /Destinatário/.test(a.titulo))!;
+    expect(cnpj.detalhe).toBe("Tipo de pessoa: CPF no XML, CNPJ no cadastro (CLI_CGCCPF = 1)");
   });
 
   it("sem a aba da XMLNFE, pede para abrir", () => {
