@@ -3,6 +3,7 @@ import { identificarMarketplace } from "./marketplace";
 import type { ChaveOrdenacao, FiltroRelacao } from "./filtragem";
 import { formatarValor } from "./formatacao";
 import { sugerirGrafico, type ConfigGrafico } from "./graficos";
+import { mesclarDados } from "./complementar";
 import { colunaDestaque } from "./destaque";
 import { buscarPerfil, detectarPerfil, type Deteccao } from "./perfis";
 import type { ResultadoParse } from "./tipos";
@@ -67,6 +68,11 @@ export type Acao =
   | { tipo: "criar"; dados: ResultadoParse }
   /** várias abas de uma vez (ex.: resultado de JOIN separado); ativa a primeira */
   | { tipo: "criarVarias"; dados: ResultadoParse[] }
+  /**
+   * resultado colado como complemento: cada tabela que já tem aba aberta (mesmo perfil)
+   * ganha as linhas novas naquela aba; as demais abrem aba nova
+   */
+  | { tipo: "complementar"; dados: ResultadoParse[] }
   /** procedure colada: aba com as regras dela */
   | { tipo: "criarProcedure"; texto: string; nome: string }
   | { tipo: "fechar"; id: string }
@@ -198,6 +204,39 @@ export function reducer(estado: Estado, acao: Acao): Estado {
       const primeiro = `aba-${estado.proximoId}`;
       const novo = acao.dados.reduce((e, dados) => reducer(e, { tipo: "criar", dados }), estado);
       return { ...novo, ativa: primeiro };
+    }
+    case "complementar": {
+      if (acao.dados.length === 0) return estado;
+      let s = estado;
+      let primeira: string | null = null;
+      for (const dados of acao.dados) {
+        const perfilId = perfilDaDeteccao(detectarPerfil(dados.colunas.map((c) => c.nome), PERFIS));
+        // aba aberta da mesma tabela: a ativa, se for dela; senão a primeira
+        const alvo = perfilId ? (s.abas.find((a) => a.id === estado.ativa && a.perfilId === perfilId) ?? s.abas.find((a) => a.perfilId === perfilId)) : undefined;
+        if (!alvo) {
+          s = reducer(s, { tipo: "criar", dados });
+          primeira ??= s.ativa;
+          continue;
+        }
+        primeira ??= alvo.id;
+        const { dados: juntos, novasColunas } = mesclarDados(alvo.dados, dados);
+        s = atualizarAba(s, alvo.id, (a) => {
+          if (novasColunas === 0) return { ...a, dados: juntos };
+          // colunas novas vão para o fim, visíveis se o perfil não define as colunas padrão (ou se estão nelas)
+          const perfil = buscarPerfil(a.perfilId);
+          const padrao = new Set(perfil?.colunasPadrao ?? []);
+          const novas = Array.from({ length: novasColunas }, (_, k) => a.dados.colunas.length + k);
+          const larguras = calcularLarguras(juntos);
+          return {
+            ...a,
+            dados: juntos,
+            ordem: [...a.ordem, ...novas],
+            visiveis: [...a.visiveis, ...novas.map((j) => padrao.size === 0 || padrao.has(juntos.colunas[j].nome))],
+            larguras: [...a.larguras, ...novas.map((j) => larguras[j])],
+          };
+        });
+      }
+      return { ...s, ativa: primeira ?? s.ativa };
     }
     case "fechar": {
       const pos = estado.abas.findIndex((a) => a.id === acao.id);

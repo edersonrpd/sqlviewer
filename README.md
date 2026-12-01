@@ -180,6 +180,11 @@ devolve achados. Para criar uma regra nova, copie uma existente e acrescente um 
   as tabelas relacionadas. Os tipos ficam em `BUSCAS_RAPIDAS`, em `config/perfis.ts`. Nas buscas com `completarZeros` (hoje
   **Pedido – NUMDOC**, **Pedido – NUMFAT**, **FATAUT – NUMDOC** e **LOGNFE – NUMDOC**, 12 caracteres), um número só com dígitos é completado
   com zeros à esquerda: `6136` vira `000000006136`.
+- **Complementar as abas abertas** (opção na tela de colar, ligada por padrão quando já há abas):
+  o resultado colado — inclusive um JOIN — não duplica abas. Cada tabela que já tem aba aberta
+  (mesmo perfil) recebe na própria aba só as linhas novas (as repetidas são ignoradas) e as
+  colunas que faltavam, no fim; só as tabelas que ainda não estão abertas viram aba nova.
+  Desligue para abrir tudo em abas novas (ex.: duas versões da mesma tabela para **Comparar abas**).
 - **Pedido no Autcom × pedido no HUBCitel**: o pedido integrado no Autcom tem o número do
   marketplace com prefixo (`FGO_NUMPOK` = `MLB_SHML…`, `AMZ_…`, `MGL_…`, `SHP_…`, `IFD_…`); no
   HUB, o `order_id` fica sem ele. As duas tabelas se ligam convertendo o número para o formato

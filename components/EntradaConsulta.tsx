@@ -7,9 +7,12 @@ import { MontarConsulta } from "./MontarConsulta";
 export function EntradaConsulta({
   onVisualizar,
   onCancelar,
+  complementar,
 }: {
   onVisualizar: (texto: string) => string | null;
   onCancelar?: () => void;
+  /** com abas abertas: juntar o resultado nas abas da mesma tabela em vez de abrir abas novas */
+  complementar?: { ativo: boolean; alterar: (v: boolean) => void };
 }) {
   // não controlada: colar dezenas de MB num textarea controlado pelo React é muito lento
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -87,6 +90,15 @@ export function EntradaConsulta({
               <button className="btn h-11 px-4" onClick={onCancelar}>
                 Cancelar
               </button>
+            )}
+            {complementar && (
+              <label
+                className="inline-flex cursor-pointer items-center gap-2 text-sm text-zinc-700 dark:text-zinc-300"
+                title="Ligado: as tabelas que já têm aba aberta recebem as linhas novas na própria aba; só as tabelas que ainda não estão abertas viram aba nova. Desligue para abrir tudo em abas novas (ex.: comparar duas versões da mesma tabela)."
+              >
+                <input type="checkbox" checked={complementar.ativo} onChange={(e) => complementar.alterar(e.target.checked)} />
+                Complementar as abas abertas
+              </label>
             )}
             <span className="ml-auto inline-flex items-center gap-1 text-xs text-zinc-500">
               <kbd className="rounded-md border border-zinc-300 bg-zinc-100 px-1.5 py-0.5 font-mono text-[11px] text-zinc-700 dark:border-white/15 dark:bg-white/5 dark:text-zinc-300">

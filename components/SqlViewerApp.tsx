@@ -31,7 +31,9 @@ export function SqlViewerApp() {
     return () => window.removeEventListener("beforeunload", aviso);
   }, [temAbas]);
 
-  const visualizar = useCallback((texto: string): string | null => {
+  // colar como complemento das abas abertas (padrão) ou sempre em abas novas (ex.: para comparar duas versões)
+  const [complementar, setComplementar] = useState(true);
+  const visualizar = useCallback((texto: string, comoComplemento: boolean): string | null => {
     // procedure (CREATE PROCEDURE …): abre a leitura das regras em vez de uma tabela
     if (pareceProcedure(texto)) {
       dispatch({ tipo: "criarProcedure", texto, nome: analisarProcedure(texto).nome });
@@ -42,7 +44,9 @@ export function SqlViewerApp() {
     // resultado do JOIN sugerido (com marcadores >>TABELA): uma aba por tabela
     const partes = separarPorMarcadores(dados);
     // tabelas sem nenhum registro (ex.: item sem KIT, pedido sem FATAUT) não abrem aba vazia
-    if (partes) dispatch({ tipo: "criarVarias", dados: partesComRegistros(partes).map((p) => p.dados) });
+    const lista = partes ? partesComRegistros(partes).map((p) => p.dados) : [dados];
+    if (comoComplemento) dispatch({ tipo: "complementar", dados: lista });
+    else if (partes) dispatch({ tipo: "criarVarias", dados: lista });
     else dispatch({ tipo: "criar", dados });
     return null;
   }, []);
@@ -89,7 +93,8 @@ export function SqlViewerApp() {
           <AbaConsulta key={ativa.id} aba={ativa} abas={estado.abas} dispatch={dispatch} />
         ) : (
           <EntradaConsulta
-            onVisualizar={visualizar}
+            onVisualizar={(texto) => visualizar(texto, temAbas && complementar)}
+            complementar={temAbas ? { ativo: complementar, alterar: setComplementar } : undefined}
             onCancelar={temAbas ? () => dispatch({ tipo: "ativar", id: estado.abas[estado.abas.length - 1].id }) : undefined}
           />
         )}
