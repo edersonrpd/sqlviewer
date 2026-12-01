@@ -267,7 +267,16 @@ const REGRAS: Record<string, Regra[]> = {
         conferidos.push(rotulo);
         if (a !== b) diferencas.push(`${rotulo}: ${xml} no XML, ${outro} em ${origem}`);
       };
-      conferir("CPF/CNPJ", dest.doc, doCli("CLI_CGCCPF") ?? c.texto("FGO_CGCCPF"), doCli("CLI_CGCCPF") ? "CLI_CGCCPF" : "FGO_CGCCPF");
+      // no CADCLI, CLI_CGCCPF é o tipo de pessoa (1 = CNPJ, 2 = CPF); o número fica em CLI_C_G_C_
+      conferir("CPF/CNPJ", dest.doc, doCli("CLI_C_G_C_"), "CLI_C_G_C_");
+      const tipo = doCli("CLI_CGCCPF");
+      const docXml = digitos(dest.doc);
+      if ((tipo === "1" || tipo === "2") && docXml) {
+        conferidos.push("tipo de pessoa");
+        const esperado = tipo === "1" ? 14 : 11;
+        if (docXml.length !== esperado)
+          diferencas.push(`Tipo de pessoa: ${docXml.length === 14 ? "CNPJ" : "CPF"} no XML, ${tipo === "1" ? "CNPJ" : "CPF"} no cadastro (CLI_CGCCPF = ${tipo})`);
+      }
       conferir("CEP do destinatário", dest.endereco?.CEP ?? "", doCli("CLI_C_E_P_"), "CLI_C_E_P_");
       conferir("CEP de entrega", (n.nfe.entrega ?? dest.endereco)?.CEP ?? "", c.texto("FGO_CEPETR"), "FGO_CEPETR (entrega do pedido)");
       if (conferidos.length === 0) return cli ? null : { pendente: "Destinatário do XML (CADCLI)" };

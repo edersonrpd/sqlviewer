@@ -1823,7 +1823,8 @@ export const PERFIS: Perfil[] = [
     id: "CADCLI",
     nome: "Cadastro de clientes",
     assinatura: ["CLI_CODCLI", "CLI_CGCCPF"],
-    colunasPadrao: ["CLI_CODCLI", "CLI_NOMCLI", "CLI_CGCCPF"],
+    // CLI_CGCCPF = tipo de pessoa (1 = CNPJ, 2 = CPF); o número do CPF/CNPJ fica em CLI_C_G_C_
+    colunasPadrao: ["CLI_CODCLI", "CLI_NOMCLI", "CLI_CGCCPF", "CLI_C_G_C_"],
     colunasFixas: ["CLI_CODCLI"],
     colunaTitulo: "CLI_CODCLI",
     colunaNome: "CLI_NOMCLI",
