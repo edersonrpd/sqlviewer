@@ -4,7 +4,8 @@ import { useMemo, useState } from "react";
 import type { Aba, Acao } from "@/lib/estado";
 import { formatarNumero, formatarValor } from "@/lib/formatacao";
 import { buscarNoJson, correspondencias, fontesJson, indiceDeValores, juntarCaminho, lerJson, type Correspondencia } from "@/lib/jsonVisao";
-import { indentarXml, pareceXml } from "@/lib/xml";
+import { updateDeValor } from "@/lib/update";
+import { editarXml, indentarXml, lerXmlEditavel, pareceXml, type PosicaoXml } from "@/lib/xml";
 import { montarConciliacoes, valoresRepetidos, type ConciliacaoMontada, type LadoConciliacao } from "@/lib/valores";
 import { IconeCopiar, IconeSeta } from "./Icones";
 import { MolduraRegistro, type PropsVisao } from "./VisoesRegistro";
@@ -255,6 +256,13 @@ function valorNoCaminho(dado: unknown, caminho: string): unknown {
   return atual;
 }
 
+/**
+ * XMLs editados na visão (por fonte), guardados fora do componente para não se perderem
+ * ao trocar de visão ou de registro. Os dados da aba não mudam: o XML editado sai pelo
+ * "Copiar XML" e pelo "Copiar UPDATE".
+ */
+const EDICOES = new Map<string, { original: string; texto: string; alterados: Set<string> }>();
+
 function ConteudoJson({ aba, abas, registro, avisar }: { aba: Aba; abas: Aba[]; registro: number; avisar: (t: string) => void }) {
   const fontes = useMemo(() => fontesJson(aba, registro, abas), [aba, registro, abas]);
   const indice = useMemo(() => indiceDeValores(aba, registro, abas), [aba, registro, abas]);
@@ -262,11 +270,38 @@ function ConteudoJson({ aba, abas, registro, avisar }: { aba: Aba; abas: Aba[]; 
   const fonte = fontes.find((f) => f.id === fonteId) ?? fontes[0];
   const [abertosPor, setAbertosPor] = useState<Record<string, Set<string>>>({});
   const xml = fonte?.formato === "xml";
-  const abertos = fonte ? (abertosPor[fonte.id] ?? abertosIniciais(fonte.dado, xml ? 3 : 2)) : new Set<string>();
+  // XML editado (quando há edições desta mesma célula) e onde fica cada valor editável
+  const [, setVersao] = useState(0);
+  const edicao = fonte && EDICOES.get(fonte.id)?.original === fonte.texto ? EDICOES.get(fonte.id)! : null;
+  const textoAtual = edicao?.texto ?? fonte?.texto ?? "";
+  const leitura = useMemo(() => (xml ? lerXmlEditavel(textoAtual) : undefined), [xml, textoAtual]);
+  const dado = leitura?.dado ?? fonte?.dado;
+  const abertos = fonte ? (abertosPor[fonte.id] ?? abertosIniciais(dado, xml ? 3 : 2)) : new Set<string>();
   const setAbertos = (s: Set<string>) => fonte && setAbertosPor((m) => ({ ...m, [fonte.id]: s }));
   const [busca, setBusca] = useState("");
   const [selecionado, setSelecionado] = useState<string | null>(null);
-  const resultado = useMemo(() => (fonte ? buscarNoJson(fonte.dado, busca) : { achados: new Set<string>(), abrir: new Set<string>() }), [fonte, busca]);
+  const resultado = useMemo(() => (fonte ? buscarNoJson(dado, busca) : { achados: new Set<string>(), abrir: new Set<string>() }), [fonte, dado, busca]);
+
+  const editar = (caminho: string, pos: PosicaoXml, novo: string) => {
+    if (!fonte) return;
+    const texto = editarXml(textoAtual, pos, novo);
+    if (texto === textoAtual) return;
+    const alterados = new Set(edicao?.alterados ?? []);
+    alterados.add(caminho);
+    EDICOES.set(fonte.id, { original: fonte.texto, texto, alterados });
+    setVersao((v) => v + 1);
+  };
+  const desfazer = () => {
+    if (!fonte) return;
+    EDICOES.delete(fonte.id);
+    setVersao((v) => v + 1);
+  };
+  const copiarUpdate = () => {
+    const destino = fonte && abas.find((a) => a.id === fonte.abaId);
+    const sql = destino && updateDeValor(destino, fonte.linha, fonte.indiceColuna, textoAtual);
+    if (sql) copiar(sql, "UPDATE copiado");
+    else avisar("Não foi possível montar o UPDATE");
+  };
 
   const copiar = async (t: string, msg: string) => avisar((await copiarTexto(t)) ? msg : "Não foi possível copiar");
 
@@ -280,7 +315,7 @@ function ConteudoJson({ aba, abas, registro, avisar }: { aba: Aba; abas: Aba[]; 
     );
   }
 
-  const valorSel = selecionado ? valorNoCaminho(fonte.dado, selecionado) : undefined;
+  const valorSel = selecionado ? valorNoCaminho(dado, selecionado) : undefined;
   const corrSel = selecionado ? correspondencias(indice, valorSel) : [];
   const colunasSel = new Set(corrSel.map((c) => c.coluna));
   const linha = aba.dados.linhas[registro];
@@ -312,7 +347,10 @@ function ConteudoJson({ aba, abas, registro, avisar }: { aba: Aba; abas: Aba[]; 
       <div className="grid items-start gap-4 lg:grid-cols-[20rem_minmax(0,1fr)]">
         <section className="painel p-3.5 lg:sticky lg:top-5 lg:max-h-[calc(100vh-8rem)] lg:overflow-y-auto" aria-label="Colunas do registro">
           <h3 className="text-[13px] font-semibold">Colunas · {aba.nome}</h3>
-          <p className="mt-0.5 text-xs text-zinc-500">Clique num valor do {xml ? "XML" : "JSON"}: as colunas com o mesmo valor ficam marcadas.</p>
+          <p className="mt-0.5 text-xs text-zinc-500">
+            Clique num valor do {xml ? "XML" : "JSON"}: as colunas com o mesmo valor ficam marcadas.
+            {xml && " Dois cliques num valor (ou atributo) para editar."}
+          </p>
           <dl className="m-0 mt-2.5 divide-y divide-zinc-100 dark:divide-zinc-800">
             {colunasRegistro.map(({ c, v }) => {
               const marcada = colunasSel.has(c.nome);
@@ -341,7 +379,7 @@ function ConteudoJson({ aba, abas, registro, avisar }: { aba: Aba; abas: Aba[]; 
             </label>
             {busca.trim() && <span className="text-xs text-zinc-500">{resultado.achados.size} achado(s)</span>}
             <span className="ml-auto flex flex-wrap gap-1.5">
-              <button className="btn" onClick={() => setAbertos(new Set(caminhosInternos(fonte.dado)))}>
+              <button className="btn" onClick={() => setAbertos(new Set(caminhosInternos(dado)))}>
                 Expandir tudo
               </button>
               <button className="btn" onClick={() => setAbertos(new Set(["$"]))}>
@@ -349,45 +387,95 @@ function ConteudoJson({ aba, abas, registro, avisar }: { aba: Aba; abas: Aba[]; 
               </button>
               <button
                 className="btn"
-                onClick={() => (xml ? copiar(indentarXml(fonte.texto), "XML copiado") : copiar(JSON.stringify(fonte.dado, null, 2), "JSON copiado"))}
+                onClick={() => (xml ? copiar(indentarXml(textoAtual), "XML copiado") : copiar(JSON.stringify(fonte.dado, null, 2), "JSON copiado"))}
               >
                 <IconeCopiar className="h-3.5 w-3.5" /> {xml ? "Copiar XML" : "Copiar JSON"}
               </button>
             </span>
           </div>
-          {selecionado && (
-            <div className="flex flex-wrap items-center gap-2 border-b border-zinc-100 bg-zinc-50 px-3.5 py-2 text-xs dark:border-zinc-800 dark:bg-white/[0.02]">
-              <span className="font-mono font-semibold break-all">{selecionado}</span>
-              <button className="font-semibold text-blue-700 hover:underline dark:text-blue-300" onClick={() => copiar(selecionado, "Caminho copiado")}>
-                Copiar caminho
-              </button>
-              <button
-                className="font-semibold text-blue-700 hover:underline dark:text-blue-300"
-                onClick={() => copiar(typeof valorSel === "string" ? valorSel : JSON.stringify(valorSel, null, 2), "Valor copiado")}
-              >
-                Copiar valor
-              </button>
+          {edicao && (
+            <div className="flex flex-wrap items-center gap-2 border-b border-amber-200 bg-amber-50 px-3.5 py-2 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
+              <span className="font-semibold">{edicao.alterados.size} valor(es) editado(s)</span>
+              <span>Só aqui na visão: os dados colados não mudam. Ao editar a nota, a assinatura digital do XML deixa de valer.</span>
+              <span className="ml-auto flex flex-wrap gap-1.5">
+                <button className="btn" onClick={() => copiar(textoAtual, "XML editado copiado (como no banco)")}>
+                  <IconeCopiar className="h-3.5 w-3.5" /> Copiar XML editado
+                </button>
+                <button className="btn" onClick={copiarUpdate}>
+                  <IconeCopiar className="h-3.5 w-3.5" /> Copiar UPDATE
+                </button>
+                <button className="btn" onClick={desfazer}>
+                  Desfazer edições
+                </button>
+              </span>
             </div>
           )}
+          {/* sempre visível: se aparecesse só no 1º clique, a árvore descia uma linha e o duplo clique caía no valor de cima */}
+          <div className="flex min-h-[2.125rem] flex-wrap items-center gap-2 border-b border-zinc-100 bg-zinc-50 px-3.5 py-2 text-xs dark:border-zinc-800 dark:bg-white/[0.02]">
+            {!selecionado ? (
+              <span className="text-zinc-500">Clique num valor para ver o caminho{xml ? "; dois cliques para editar" : ""}.</span>
+            ) : (
+              <>
+                <span className="font-mono font-semibold break-all">{selecionado}</span>
+                <button className="font-semibold text-blue-700 hover:underline dark:text-blue-300" onClick={() => copiar(selecionado, "Caminho copiado")}>
+                  Copiar caminho
+                </button>
+                <button
+                  className="font-semibold text-blue-700 hover:underline dark:text-blue-300"
+                  onClick={() => copiar(typeof valorSel === "string" ? valorSel : JSON.stringify(valorSel, null, 2), "Valor copiado")}
+                >
+                  Copiar valor
+                </button>
+              </>
+            )}
+          </div>
           <div className="max-h-[calc(100vh-14rem)] overflow-auto px-2 py-2 font-mono text-[13px] leading-7">
-            <NoJson
-              nome={null}
-              valor={fonte.dado}
-              caminho="$"
-              nivel={0}
-              abertos={abertosEfetivos}
-              alternar={(c) => {
-                const s = new Set(abertos);
-                if (s.has(c)) s.delete(c);
-                else s.add(c);
-                setAbertos(s);
-              }}
-              achados={resultado.achados}
-              selecionado={selecionado}
-              selecionar={setSelecionado}
-              indice={indice}
-              xml={xml}
-            />
+            {xml && leitura ? (
+              Object.entries(dado as Record<string, unknown>).map(([k, v]) => (
+                <NoXml
+                  key={k}
+                  nome={k}
+                  valor={v}
+                  caminho={juntarCaminho("$", k)}
+                  nivel={0}
+                  ctx={{
+                    abertos: abertosEfetivos,
+                    alternar: (c) => {
+                      const s = new Set(abertos);
+                      if (s.has(c)) s.delete(c);
+                      else s.add(c);
+                      setAbertos(s);
+                    },
+                    achados: resultado.achados,
+                    selecionado,
+                    selecionar: setSelecionado,
+                    indice,
+                    posicoes: leitura.posicoes,
+                    alterados: edicao?.alterados ?? new Set(),
+                    editar,
+                  }}
+                />
+              ))
+            ) : (
+              <NoJson
+                nome={null}
+                valor={fonte.dado}
+                caminho="$"
+                nivel={0}
+                abertos={abertosEfetivos}
+                alternar={(c) => {
+                  const s = new Set(abertos);
+                  if (s.has(c)) s.delete(c);
+                  else s.add(c);
+                  setAbertos(s);
+                }}
+                achados={resultado.achados}
+                selecionado={selecionado}
+                selecionar={setSelecionado}
+                indice={indice}
+                xml={xml}
+              />
+            )}
           </div>
         </section>
       </div>
@@ -498,5 +586,186 @@ function NoJson({
       ))}
       {corr.length > 2 && <span className="font-sans text-[10.5px] text-zinc-500">+{corr.length - 2}</span>}
     </button>
+  );
+}
+
+/* ------------------------------------------------------------ árvore XML */
+
+type CtxXml = {
+  abertos: Set<string>;
+  alternar: (c: string) => void;
+  achados: Set<string>;
+  selecionado: string | null;
+  selecionar: (c: string) => void;
+  indice: Map<string, Correspondencia[]>;
+  posicoes: Map<string, PosicaoXml>;
+  alterados: Set<string>;
+  editar: (caminho: string, pos: PosicaoXml, novo: string) => void;
+};
+
+function Dicas({ corr }: { corr: Correspondencia[] }) {
+  return (
+    <>
+      {corr.slice(0, 2).map((c) => (
+        <span
+          key={c.coluna}
+          title={`${c.coluna} = ${c.valor}`}
+          className={`rounded-full px-1.5 font-sans text-[10.5px] leading-[18px] font-semibold ${c.aproximado ? "bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300" : "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300"}`}
+        >
+          {c.aproximado ? "≈" : "="} {c.coluna}
+        </span>
+      ))}
+      {corr.length > 2 && <span className="font-sans text-[10.5px] text-zinc-500">+{corr.length - 2}</span>}
+    </>
+  );
+}
+
+/** Valor editável com dois cliques (Enter grava, Esc cancela). */
+function ValorEditavel({ caminho, valor, ctx, className, vazio }: { caminho: string; valor: string; ctx: CtxXml; className: string; vazio?: string }) {
+  const [editando, setEditando] = useState(false);
+  const pos = ctx.posicoes.get(caminho);
+  const sel = ctx.selecionado === caminho;
+  const achado = ctx.achados.has(caminho);
+  const alterado = ctx.alterados.has(caminho);
+  if (editando && pos) {
+    const gravar = (v: string) => {
+      setEditando(false);
+      if (v !== valor) ctx.editar(caminho, pos, v);
+    };
+    return (
+      <input
+        autoFocus
+        defaultValue={valor}
+        aria-label={`Editar ${caminho}`}
+        size={Math.min(80, Math.max(8, valor.length + 2))}
+        onClick={(e) => e.stopPropagation()}
+        onBlur={(e) => gravar(e.currentTarget.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") gravar(e.currentTarget.value);
+          else if (e.key === "Escape") setEditando(false);
+        }}
+        className="rounded border border-indigo-400 bg-white px-1 font-mono text-[13px] text-zinc-900 outline-none dark:border-indigo-500 dark:bg-zinc-950 dark:text-zinc-100"
+      />
+    );
+  }
+  return (
+    <span
+      role="button"
+      tabIndex={0}
+      title={pos ? "Dois cliques para editar" : undefined}
+      onClick={(e) => {
+        e.stopPropagation();
+        ctx.selecionar(caminho);
+      }}
+      onDoubleClick={(e) => {
+        e.stopPropagation();
+        if (pos) setEditando(true);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "F2" && pos) setEditando(true);
+      }}
+      className={`cursor-text rounded px-0.5 break-all ${className} ${sel ? "bg-indigo-200 dark:bg-indigo-900" : achado ? "bg-amber-200 dark:bg-amber-900/60" : ""} ${alterado ? "underline decoration-amber-500 decoration-2 underline-offset-2" : ""}`}
+    >
+      {valor === "" ? <span className="text-zinc-400 italic">{vazio ?? "(vazio)"}</span> : valor}
+    </span>
+  );
+}
+
+const COR_TAG = "text-violet-700 dark:text-violet-300";
+const COR_TEXTO = "text-emerald-700 dark:text-emerald-400";
+
+/** Elemento do XML como no arquivo: <tag atributo="…">, filhos e </tag>. Listas viram elementos repetidos. */
+function NoXml({ nome, valor, caminho, nivel, ctx }: { nome: string; valor: unknown; caminho: string; nivel: number; ctx: CtxXml }) {
+  const recuo = { paddingLeft: nivel * 18 + 6 };
+  const sel = ctx.selecionado === caminho;
+  const achado = ctx.achados.has(caminho);
+  const fundo = sel ? "bg-indigo-100 dark:bg-indigo-950/60" : achado ? "bg-amber-100 dark:bg-amber-900/40" : "hover:bg-zinc-100 dark:hover:bg-white/5";
+
+  if (Array.isArray(valor)) {
+    return (
+      <>
+        {valor.map((x, k) => (
+          <NoXml key={k} nome={nome} valor={x} caminho={juntarCaminho(caminho, k)} nivel={nivel} ctx={ctx} />
+        ))}
+      </>
+    );
+  }
+
+  if (valor === null || typeof valor !== "object") {
+    const texto = String(valor ?? "");
+    const corr = correspondencias(ctx.indice, texto);
+    return (
+      <div style={recuo} className={`flex w-full flex-wrap items-center gap-x-1.5 rounded ${fundo}`} onClick={() => ctx.selecionar(caminho)}>
+        <span className="w-3.5 shrink-0" />
+        <span>
+          <span className={COR_TAG}>&lt;{nome}&gt;</span>
+          <ValorEditavel caminho={caminho} valor={texto} ctx={ctx} className={COR_TEXTO} vazio=" " />
+          <span className={COR_TAG}>&lt;/{nome}&gt;</span>
+        </span>
+        <Dicas corr={corr} />
+      </div>
+    );
+  }
+
+  const entradas = Object.entries(valor as Record<string, unknown>);
+  const atributos = entradas.filter(([k]) => k.startsWith("@"));
+  const filhos = entradas.filter(([k]) => !k.startsWith("@") && k !== "#text");
+  const texto = (valor as Record<string, unknown>)["#text"];
+  const aberto = ctx.abertos.has(caminho);
+  const dicasAtributos = atributos.flatMap(([, v]) => correspondencias(ctx.indice, v));
+  const abre = (
+    <>
+      <span className={COR_TAG}>&lt;{nome}</span>
+      {atributos.map(([k, v]) => (
+        <span key={k}>
+          {" "}
+          <span className="text-sky-700 dark:text-sky-300">{k.slice(1)}</span>=&quot;
+          <ValorEditavel caminho={juntarCaminho(caminho, k)} valor={String(v)} ctx={ctx} className="text-amber-700 dark:text-amber-300" vazio=" " />
+          &quot;
+        </span>
+      ))}
+      <span className={COR_TAG}>&gt;</span>
+    </>
+  );
+  const totalFilhos = filhos.reduce((n, [, v]) => n + (Array.isArray(v) ? v.length : 1), 0);
+  return (
+    <div>
+      <div
+        style={recuo}
+        className={`flex w-full cursor-pointer flex-wrap items-center gap-x-1.5 rounded ${fundo}`}
+        onClick={() => ctx.alternar(caminho)}
+        aria-expanded={aberto}
+      >
+        <IconeSeta className={`h-3.5 w-3.5 shrink-0 text-zinc-500 transition ${aberto ? "" : "-rotate-90"}`} />
+        <span className="break-all">
+          {abre}
+          {!aberto && (
+            <>
+              <span className="text-zinc-500"> … </span>
+              <span className={COR_TAG}>&lt;/{nome}&gt;</span>
+            </>
+          )}
+        </span>
+        {!aberto && <span className="font-sans text-[11px] text-zinc-500">{totalFilhos} filho(s)</span>}
+        <Dicas corr={dicasAtributos} />
+      </div>
+      {aberto && (
+        <>
+          {typeof texto === "string" && (
+            <div style={{ paddingLeft: (nivel + 1) * 18 + 6 }} className="flex items-center gap-1.5">
+              <span className="w-3.5 shrink-0" />
+              <ValorEditavel caminho={juntarCaminho(caminho, "#text")} valor={texto} ctx={ctx} className={COR_TEXTO} />
+            </div>
+          )}
+          {filhos.map(([k, v]) => (
+            <NoXml key={k} nome={k} valor={v} caminho={juntarCaminho(caminho, k)} nivel={nivel + 1} ctx={ctx} />
+          ))}
+          <div style={recuo} className="flex items-center gap-1.5">
+            <span className="w-3.5 shrink-0" />
+            <span className={COR_TAG}>&lt;/{nome}&gt;</span>
+          </div>
+        </>
+      )}
+    </div>
   );
 }

@@ -2,7 +2,9 @@ import type { Aba } from "./estado";
 import { linhasDoRelacionado } from "./fluxo";
 import { relacionadosDoRegistro } from "./relacionados";
 import type { Valor } from "./tipos";
-import { lerXml, pareceXml } from "./xml";
+import { juntarCaminho, lerXml, pareceXml } from "./xml";
+
+export { juntarCaminho };
 
 /**
  * Visão JSON/XML: JSONs e XMLs do registro (e das linhas ligadas, ex.: LOG_JSON do log
@@ -15,6 +17,10 @@ export type FonteJson = {
   /** "HUBCIT_LOGPED.LOG_JSON" */
   rotulo: string;
   aba: string;
+  abaId: string;
+  /** linha e coluna da célula na aba (para gerar o UPDATE do valor editado) */
+  linha: number;
+  indiceColuna: number;
   coluna: string;
   /** veio de uma aba ligada (não do próprio registro) */
   ligada: boolean;
@@ -52,6 +58,9 @@ export function fontesJson(aba: Aba, registro: number, abas: Aba[]): FonteJson[]
         id: `${a.id}:${i}:${j}`,
         rotulo: `${a.nome}.${c.nome}${sufixo}`,
         aba: a.nome,
+        abaId: a.id,
+        linha: i,
+        indiceColuna: j,
         coluna: c.nome,
         ligada,
         formato: json === undefined ? "xml" : "json",
@@ -89,7 +98,8 @@ function chavesDoJson(v: unknown): Chave[] {
   const res: Chave[] = [];
   if (t.length >= 3) res.push({ k: `s:${t.toUpperCase()}`, aproximado: false });
   // como no índice: inteiros pequenos (flags, quantidades) casariam com qualquer coluna
-  if (/^-?(0|[1-9]\d*)(\.\d+)?$/.test(t) && Math.round(Number(t) * 100) !== 0 && (t.includes(".") || Math.abs(Number(t)) >= 1000)) res.push({ k: `n:${Math.round(Number(t) * 100)}`, aproximado: false });
+  if (/^-?(0|[1-9]\d*)(\.\d+)?$/.test(t) && Math.round(Number(t) * 100) !== 0 && (t.includes(".") || Math.abs(Number(t)) >= 1000))
+    res.push({ k: `n:${Math.round(Number(t) * 100)}`, aproximado: false });
   if (/^\d+$/.test(t) && t.replace(/^0+/, "").length >= 4) res.push({ k: `z:${t.replace(/^0+/, "")}`, aproximado: true });
   const prefixada = /^#?[A-Za-z]{2,4}(\d{20,})$/.exec(t);
   if (prefixada) res.push({ k: `s:${prefixada[1]}`, aproximado: true });
@@ -147,11 +157,6 @@ export function correspondencias(indice: Map<string, Correspondencia[]>, v: unkn
   todas.sort((a, b) => Number(a.aproximado) - Number(b.aproximado));
   const vistas = new Set<string>();
   return todas.filter((c) => !vistas.has(c.coluna) && vistas.add(c.coluna));
-}
-
-/** Caminho legível: $.products[0].saleFee */
-export function juntarCaminho(pai: string, chave: string | number): string {
-  return typeof chave === "number" ? `${pai}[${chave}]` : /^[A-Za-z_$][\w$]*$/.test(chave) ? `${pai}.${chave}` : `${pai}[${JSON.stringify(chave)}]`;
 }
 
 /** Caminhos (com os ancestrais) cujo nome ou valor contém o termo. */

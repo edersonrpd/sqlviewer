@@ -1226,7 +1226,7 @@ export const PERFIS: Perfil[] = [
       { perfil: "HUBCIT_INFPED", colunaOrigem: "FGO_NUMPOK", colunaDestino: "INF_NUMPOK", rotulo: "Dados do pedido no HUB" },
       { perfil: "HUBCIT_LOGPED", colunaOrigem: "FGO_NUMPOK", colunaDestino: "LOG_PEDIDO", rotulo: "Log do pedido recebido do HUB" },
       // o nº da nota se repete entre empresas/clientes: mesma fatura, cliente e empresa do pedido;
-      // fora do JOIN do pedido (só em "Ver também")
+      // no JOIN do pedido traz também o XML (LOGNFE → XMLNFE); pedido sem nota não abre essas abas
       {
         perfil: "LOGNFE",
         colunaOrigem: "FGO_NUMFAT",
@@ -1236,7 +1236,6 @@ export const PERFIS: Perfil[] = [
           { origem: "FGO_CODEMP", destino: "NFE_CODEMP" },
         ],
         rotulo: "Log da NF-e",
-        foraDoJoin: true,
       },
       // só os lançamentos deste pedido (crédito e o débito da emissão), não o extrato inteiro do cliente
       {

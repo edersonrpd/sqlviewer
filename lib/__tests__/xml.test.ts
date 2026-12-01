@@ -6,7 +6,9 @@ import { buscarNoJson, correspondencias, fontesJson, indiceDeValores } from "../
 import { buscaRapida, montarConsulta } from "../montar";
 import { parsearConsulta } from "../parser";
 import { relacoesPendentes } from "../relacionados";
-import { indentarXml, lerXml } from "../xml";
+import { partesComRegistros, separarPorMarcadores } from "../join";
+import { updateDeValor } from "../update";
+import { editarXml, indentarXml, lerXml, lerXmlEditavel } from "../xml";
 
 const fixture = (nome: string) => readFileSync(join(__dirname, "../../fixtures", nome), "utf-8");
 
@@ -97,5 +99,52 @@ describe("XMLNFE", () => {
     const sql = montarConsulta(buscaRapida("nfe")!, ["19532"], true)!;
     expect(sql).toContain("LEFT JOIN XMLNFE t1\n       ON t1.NFE_ACESSO = t0.NFE_ACESSO");
     expect(sql).toContain("WHERE t0.NFE_NUMDOC = '000000019532'");
+  });
+});
+
+describe("editar o XML", () => {
+  const xml = '<a v="1"><b>x</b><c/><d k="q">t</d><e><f>1</f><f>2</f></e></a>';
+
+  it("troca só o valor editado (texto, atributo, vazio e lista), escapando caracteres especiais", () => {
+    const { posicoes } = lerXmlEditavel(xml)!;
+    expect(editarXml(xml, posicoes.get("$.a.b")!, "R&D <1>")).toBe('<a v="1"><b>R&amp;D &lt;1&gt;</b><c/><d k="q">t</d><e><f>1</f><f>2</f></e></a>');
+    expect(editarXml(xml, posicoes.get('$.a["@v"]')!, 'x"y')).toBe('<a v="x&quot;y"><b>x</b><c/><d k="q">t</d><e><f>1</f><f>2</f></e></a>');
+    expect(editarXml(xml, posicoes.get("$.a.c")!, "novo")).toContain("<c>novo</c>");
+    expect(editarXml(xml, posicoes.get('$.a.d["#text"]')!, "u")).toContain('<d k="q">u</d>');
+    expect(editarXml(xml, posicoes.get("$.a.e.f[1]")!, "9")).toContain("<f>1</f><f>9</f>");
+    // o resultado continua um XML válido e com o valor novo
+    expect(lerXml(editarXml(xml, posicoes.get("$.a.b")!, "R&D <1>"))).toMatchObject({ a: { b: "R&D <1>" } });
+  });
+
+  it("CEP do destinatário da NF-e e UPDATE da XMLNFE pela chave de acesso", () => {
+    const abas = cenario();
+    const original = abas[1].dados.linhas[0][1]!;
+    const { posicoes } = lerXmlEditavel(original)!;
+    const novo = editarXml(original, posicoes.get("$.nfeProc.NFe.infNFe.dest.enderDest.CEP")!, "89830001");
+    // só o CEP do destinatário muda (o da entrega, igual, fica como estava)
+    expect(novo).toBe(original.replace("<CEP>89830000</CEP>", "<CEP>89830001</CEP>"));
+    expect(novo.match(/<CEP>89830000<\/CEP>/g)).toHaveLength(1);
+    const sql = updateDeValor(abas[1], 0, 1, novo)!;
+    expect(sql).toContain("UPDATE XMLNFE\n   SET NFE_ARQXML = '<?xml");
+    expect(sql).toContain("<CEP>89830001</CEP>");
+    expect(sql.endsWith(" WHERE NFE_ACESSO = '35261205914556000107550010000195321923549114';")).toBe(true);
+  });
+});
+
+describe("JOIN do pedido com a NF-e", () => {
+  const cab = ['">>FATGOR"', '"FGO_NUMDOC"', '"FGO_NUMFAT"', '">>LOGNFE"', '"NFE_NUMDOC"', '"NFE_ACESSO"', '"NFE_STATUS"', '">>XMLNFE"', '"NFE_ACESSO"', '"NFE_ARQXML"'];
+  const linha = (l: string[]) => l.map((v) => `"${v}"`).join("\t");
+
+  it("pedido sem nota não abre as abas LOGNFE e XMLNFE", () => {
+    const d = parsearConsulta([cab.join("\t"), linha(["", "000001000001", "", "", "", "", "", "", "", ""])].join("\n"));
+    expect(partesComRegistros(separarPorMarcadores(d)!).map((p) => p.tabela)).toEqual(["FATGOR"]);
+  });
+
+  it("pedido com nota abre a LOGNFE e o XML", () => {
+    const k = "35261205914556000107550010000195321923549114";
+    const d = parsearConsulta([cab.join("\t"), linha(["", "000001000001", "000000019532", "", "000000019532", k, "AT", "", k, "<a>1</a>"])].join("\n"));
+    const partes = partesComRegistros(separarPorMarcadores(d)!);
+    expect(partes.map((p) => p.tabela)).toEqual(["FATGOR", "LOGNFE", "XMLNFE"]);
+    expect(partes[2].dados.colunas.map((c) => c.nome)).toEqual(["NFE_ACESSO", "NFE_ARQXML"]);
   });
 });

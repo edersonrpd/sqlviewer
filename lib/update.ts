@@ -1,4 +1,6 @@
 import type { ComparacaoAbas } from "./compararAbas";
+import type { Aba } from "./estado";
+import { buscarPerfil } from "./perfis";
 import { condicaoSql, numeroLiteral } from "./exportar";
 import { identSql, literalSql } from "./sql";
 import type { Coluna, ResultadoParse, Valor } from "./tipos";
@@ -76,4 +78,29 @@ export function updatesDaComparacao(c: ComparacaoAbas, a: ResultadoParse, b: Res
     return sql ? [sql] : [];
   });
   return sqls.length ? `${AVISO}\n${sqls.join("\n\n")}` : null;
+}
+
+/**
+ * UPDATE de uma célula com um valor novo (ex.: XML da NF-e editado na visão JSON/XML).
+ * O registro é identificado pela chave do perfil; sem ela, pelas demais colunas curtas.
+ */
+export function updateDeValor(aba: Aba, linha: number, j: number, novo: string): string | null {
+  const dados = aba.dados;
+  const l = dados.linhas[linha];
+  const col = dados.colunas[j];
+  if (!l || !col) return null;
+  const perfil = buscarPerfil(aba.perfilId);
+  const tabela = perfil?.tabela ?? perfil?.id ?? aba.nome;
+  const nomeChave = perfil?.chave ?? perfil?.colunaTitulo;
+  const jChave = nomeChave ? dados.colunas.findIndex((c) => nomeDe(c).toUpperCase() === nomeChave.toUpperCase()) : -1;
+  const onde =
+    jChave >= 0 && jChave !== j && (l[jChave] ?? "").trim() !== ""
+      ? [jChave]
+      : dados.colunas.map((_, k) => k).filter((k) => k !== j && (l[k] ?? "").length <= 100);
+  const sql = gerarUpdate(
+    tabela,
+    [{ nome: nomeDe(col), valor: novo, coluna: col }],
+    onde.map((k) => ({ nome: nomeDe(dados.colunas[k]), valor: l[k], coluna: dados.colunas[k] })),
+  );
+  return sql ? `-- Gerado pelo SQL Viewer a partir do valor editado. Revise antes de executar.\n${sql}` : null;
 }
