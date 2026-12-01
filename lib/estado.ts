@@ -86,6 +86,11 @@ export type Acao =
 
 const CHAVE_GENERICA = "__generica__";
 
+/** Ids que as abas de uma sessão recebem ao abrir (depois das já abertas). */
+export function idsDaSessao(estado: Pick<Estado, "proximoId">, quantidade: number): string[] {
+  return Array.from({ length: quantidade }, (_, k) => `aba-${estado.proximoId + k}`);
+}
+
 /** Colunas visíveis, ordem e fixas iniciais de acordo com o perfil (colunas ausentes são ignoradas). */
 export function layoutColunas(dados: ResultadoParse, perfil?: Perfil): Pick<Aba, "ordem" | "visiveis" | "fixas"> {
   const n = dados.colunas.length;
@@ -246,14 +251,13 @@ export function reducer(estado: Estado, acao: Acao): Estado {
     case "abrirSessao": {
       if (acao.abas.length === 0) return estado;
       // ids novos, para não colidir com as abas já abertas
-      let proximoId = estado.proximoId;
+      const ids = idsDaSessao(estado, acao.abas.length);
       let ativa: string | null = null;
-      const novas = acao.abas.map((a) => {
-        const id = `aba-${proximoId++}`;
-        if (a.id === acao.ativa) ativa = id;
-        return { ...a, id };
+      const novas = acao.abas.map((a, k) => {
+        if (a.id === acao.ativa) ativa = ids[k];
+        return { ...a, id: ids[k] };
       });
-      return { ...estado, abas: [...estado.abas, ...novas], ativa: ativa ?? novas[0].id, proximoId };
+      return { ...estado, abas: [...estado.abas, ...novas], ativa: ativa ?? novas[0].id, proximoId: estado.proximoId + novas.length };
     }
     case "abrirRelacao": {
       const s = atualizarAba(estado, acao.destino, (a) => ({

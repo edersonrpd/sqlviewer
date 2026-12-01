@@ -2,6 +2,7 @@ import { PERFIS } from "@/config/perfis";
 import { layoutColunas, type Aba, type Estado, type Visao } from "./estado";
 import { listaOrdenacao, type FiltroRelacao } from "./filtragem";
 import { sugerirGrafico, type ConfigGrafico } from "./graficos";
+import { edicoesParaSalvar, lerEdicoesSalvas, type EdicaoXmlLida, type EdicaoXmlSalva } from "./edicoesXml";
 import { buscarPerfil, detectarPerfil } from "./perfis";
 import type { Aviso, Coluna, ResultadoParse, TipoColuna, Valor } from "./tipos";
 
@@ -14,14 +15,30 @@ const APP = "sql-viewer";
 const VERSAO = 1;
 
 type AbaSalva = Omit<Aba, "deteccao" | "selecionadas"> & { selecionadas: number[] };
-type ArquivoSessao = { app: string; versao: number; salvoEm: string; ativa: string | null; abas: AbaSalva[] };
+type ArquivoSessao = {
+  app: string;
+  versao: number;
+  salvoEm: string;
+  ativa: string | null;
+  abas: AbaSalva[];
+  /** XMLs editados na visão JSON/XML (opcional: sessões antigas não têm) */
+  edicoesXml?: EdicaoXmlSalva[];
+};
 
 export function serializarSessao(estado: Pick<Estado, "abas" | "ativa">, agora = new Date()): string {
   const abas: AbaSalva[] = estado.abas.map((a) => {
     const { deteccao: _d, selecionadas, ...resto } = a; // eslint-disable-line @typescript-eslint/no-unused-vars
     return { ...resto, selecionadas: [...selecionadas] };
   });
-  const arquivo: ArquivoSessao = { app: APP, versao: VERSAO, salvoEm: agora.toISOString(), ativa: estado.ativa, abas };
+  const edicoesXml = edicoesParaSalvar(estado.abas);
+  const arquivo: ArquivoSessao = {
+    app: APP,
+    versao: VERSAO,
+    salvoEm: agora.toISOString(),
+    ativa: estado.ativa,
+    abas,
+    ...(edicoesXml.length ? { edicoesXml } : {}),
+  };
   return JSON.stringify(arquivo);
 }
 
@@ -128,7 +145,7 @@ function normalizarAba(bruta: unknown, k: number): Aba {
   };
 }
 
-export type SessaoLida = { abas: Aba[]; ativa: string | null; salvoEm: string };
+export type SessaoLida = { abas: Aba[]; ativa: string | null; salvoEm: string; edicoesXml: EdicaoXmlLida[] };
 
 /** Lê o arquivo de sessão. Lança um Error com mensagem para o usuário se o arquivo não servir. */
 export function lerSessao(texto: string): SessaoLida {
@@ -142,7 +159,9 @@ export function lerSessao(texto: string): SessaoLida {
   if (!arq || arq.app !== APP || !Array.isArray(arq.abas)) throw new Error("O arquivo não é uma sessão do SQL Viewer.");
   if ((arq.versao ?? 0) > VERSAO) throw new Error("Sessão salva por uma versão mais nova do SQL Viewer.");
   const abas = arq.abas.map((a, k) => normalizarAba(a, k));
-  return { abas, ativa: arq.ativa ?? null, salvoEm: arq.salvoEm ?? "" };
+  // edições do XML: conferidas contra as abas lidas; quem abre aplica com os ids novos das abas
+  const edicoesXml = lerEdicoesSalvas(arq.edicoesXml, abas);
+  return { abas, ativa: arq.ativa ?? null, salvoEm: arq.salvoEm ?? "", edicoesXml };
 }
 
 export function nomeArquivoSessao(agora = new Date()): string {

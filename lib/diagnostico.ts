@@ -1,6 +1,7 @@
 import type { Aba } from "./estado";
 import { formatarData } from "./formatacao";
 import { resumirLog } from "./logs";
+import { campoCSV } from "./exportar";
 import { buscarPerfil, chaveRelacao, linhasLigadas } from "./perfis";
 import { extrasLigacao, relacionadosDoRegistro } from "./relacionados";
 import { codigoNormalizado, digitos, lerNFe, type NFe } from "./nfe";
@@ -359,4 +360,55 @@ export function diagnosticar(aba: Aba, registro: number, abas: Aba[]): Diagnosti
 /** Nível mais grave do diagnóstico (para a bolinha na lista de registros). */
 export function nivelGeral(d: Diagnostico): NivelAchado | null {
   return d.achados[0]?.nivel ?? null;
+}
+
+/* ------------------------------------------------------------ em lote */
+
+export type LinhaLote = {
+  registro: number;
+  /** valor da coluna de título (ex.: nº do pedido) */
+  titulo: string;
+  nivel: NivelAchado | null;
+  /** erros e alertas (o que precisa de atenção) */
+  problemas: Achado[];
+  pendentes: string[];
+};
+
+/** Diagnóstico de vários registros (ex.: todos os pedidos colados), na ordem de `indices`. */
+export function diagnosticarLote(aba: Aba, abas: Aba[], indices: number[]): LinhaLote[] {
+  const perfil = buscarPerfil(aba.perfilId);
+  const jTitulo = perfil?.colunaTitulo ? aba.dados.colunas.findIndex((c) => c.nome === perfil.colunaTitulo) : -1;
+  return indices.map((i) => {
+    const d = diagnosticar(aba, i, abas);
+    return {
+      registro: i,
+      titulo: (jTitulo >= 0 ? aba.dados.linhas[i][jTitulo] : null) ?? `Registro ${i + 1}`,
+      nivel: nivelGeral(d),
+      problemas: d.achados.filter((a) => a.nivel === "erro" || a.nivel === "alerta"),
+      pendentes: d.pendentes,
+    };
+  });
+}
+
+const NOMES_NIVEL: Record<NivelAchado, string> = { erro: "ERRO", alerta: "ALERTA", info: "info", ok: "ok" };
+
+/** Texto para o chamado: só os registros com problema, um bloco por registro. */
+export function textoDoLote(linhas: LinhaLote[], rotulo = "Pedido"): string {
+  const com = linhas.filter((l) => l.problemas.length > 0);
+  const cabeca = `Diagnóstico de ${linhas.length} registro(s): ${com.length} com problema, ${linhas.length - com.length} sem problema.`;
+  const blocos = com.map((l) =>
+    [`${rotulo} ${l.titulo}`, ...l.problemas.map((p) => `  [${NOMES_NIVEL[p.nivel]}] ${p.titulo}${p.detalhe ? ` (${p.detalhe})` : ""}`)].join("\n"),
+  );
+  const pendentes = [...new Set(linhas.flatMap((l) => l.pendentes))];
+  return [cabeca, ...blocos, ...(pendentes.length ? [`Não verificado: ${pendentes.join(", ")}.`] : [])].join("\n\n");
+}
+
+/** CSV (";" e BOM, como as outras saídas): uma linha por problema; registros sem problema saem com "ok". */
+export function csvDoLote(linhas: LinhaLote[], rotulo = "Pedido"): string {
+  const out = [[rotulo, "Nível", "Problema", "Detalhe"].map(campoCSV).join(";")];
+  for (const l of linhas) {
+    const itens = l.problemas.length ? l.problemas : [{ nivel: "ok" as const, titulo: "Sem problemas", detalhe: "" }];
+    for (const p of itens) out.push([l.titulo, NOMES_NIVEL[p.nivel], p.titulo, p.detalhe ?? ""].map(campoCSV).join(";"));
+  }
+  return "\ufeff" + out.join("\r\n") + "\r\n";
 }
