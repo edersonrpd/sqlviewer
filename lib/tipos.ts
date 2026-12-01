@@ -14,7 +14,7 @@ export type Coluna = {
 };
 
 export type Aviso = {
-  tipo: "colunas-divergentes" | "colunas-duplicadas" | "linhas-vazias" | "perfil" | "separacao" | "quebras-reunidas";
+  tipo: "colunas-divergentes" | "colunas-duplicadas" | "linhas-vazias" | "perfil" | "separacao" | "quebras-reunidas" | "complemento";
   mensagem: string;
 };
 
