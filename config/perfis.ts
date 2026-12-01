@@ -173,6 +173,11 @@ export type Perfil = {
   colunasFixas?: string[];
   /** usada como título da ficha do registro */
   colunaTitulo?: string;
+  /**
+   * nome/descrição do registro, mostrado ao lado do código na Tela de quem aponta para ele
+   * (ex.: "167 · VENDAS MERCADO LIVRE"); sem ela, usa a 1ª coluna de nome/descrição da tabela
+   */
+  colunaNome?: string;
   /** coluna que identifica um único registro, usada no WHERE do JOIN sugerido (padrão: colunaTitulo) */
   chave?: string;
   /** coluna-chave destacada em todas as visões (ex.: NUMPOK do pedido) */
@@ -215,6 +220,18 @@ export type Perfil = {
 };
 
 const SIM_NAO = { S: "Sim", N: "Não" };
+
+/** Tabelas de cadastro com perfil mínimo: [id/tabela, nome, coluna-chave]. */
+const CADASTROS_SIMPLES: [string, string, string][] = [
+  ["CADOPE", "Cadastro de operadores", "OPE_CODOPE"],
+  ["CADEMP", "Cadastro de empresas", "EMP_CODEMP"],
+  ["CADTRA", "Cadastro de transportadoras", "TRA_CODTRA"],
+  ["CADCND", "Condições de pagamento", "CND_CODIGO"],
+  ["CADFPG", "Formas de pagamento", "FPG_CODIGO"],
+  ["CADFIN", "Financeiras", "FIN_CODIGO"],
+  ["CADDIV", "Divisões", "DIV_CODDIV"],
+  ["CADCID", "Cidades", "CID_CODCID"],
+];
 
 /* Rótulos da FATGOR: ponto de partida a revisar pela equipe. O nome técnico da
    coluna aparece ao lado de cada rótulo na Tela. */
@@ -1051,6 +1068,8 @@ export type BuscaRapida = {
   completarZeros?: number;
   /** valores separados só por vírgula/ponto e vírgula/linha, não por espaço (ex.: nome de marca "MOTUL BRASIL") */
   separarSoPorVirgula?: boolean;
+  /** junta números escritos em blocos com espaço (chave de acesso "3526 1205 …" como no DANFE) */
+  juntarBlocosDeDigitos?: boolean;
   /** segundo campo, opcional, que entra no WHERE com AND (ex.: domínio do cliente no HUB) */
   filtroExtra?: { coluna: string; rotulo: string; exemplo: string };
   /** consulta própria no lugar do JOIN pelas relações (ex.: "estrutura": KIT + componentes + cadastro e preços de cada um) */
@@ -1087,7 +1106,25 @@ export const BUSCAS_RAPIDAS: BuscaRapida[] = [
   { id: "item", grupo: "Autcom", rotulo: "Pedido – CADITE", perfil: "CADITE", coluna: "ITE_CODITE", exemplo: "00004" },
   { id: "fataut", grupo: "Autcom", rotulo: "FATAUT – NUMDOC", perfil: "FATAUT", coluna: "FAT_NUMDOC", exemplo: "000000970818", completarZeros: 12 },
   { id: "nfe", grupo: "Autcom", rotulo: "LOGNFE – NUMDOC", perfil: "LOGNFE", coluna: "NFE_NUMDOC", exemplo: "000000053684", completarZeros: 12 },
-  { id: "xmlnfe", grupo: "Autcom", rotulo: "XMLNFE – chave de acesso", perfil: "XMLNFE", coluna: "NFE_ACESSO", exemplo: "35261205914556000107550010000195321923549114" },
+  // chave que o cliente manda no chamado: log da NF-e, XML e o pedido (FATGOR) da nota
+  {
+    id: "nfechave",
+    grupo: "Autcom",
+    rotulo: "NF-e – chave de acesso",
+    perfil: "LOGNFE",
+    coluna: "NFE_ACESSO",
+    exemplo: "35261205914556000107550010000195321923549114",
+    juntarBlocosDeDigitos: true,
+  },
+  {
+    id: "xmlnfe",
+    grupo: "Autcom",
+    rotulo: "XMLNFE – chave de acesso",
+    perfil: "XMLNFE",
+    coluna: "NFE_ACESSO",
+    exemplo: "35261205914556000107550010000195321923549114",
+    juntarBlocosDeDigitos: true,
+  },
   // cadastro do produto com as tabelas de cadastro ligadas (marca…)
   {
     id: "produto",
@@ -1617,6 +1654,7 @@ export const PERFIS: Perfil[] = [
     ],
     colunasFixas: ["ITE_CODITE", "ITE_DESITE"],
     colunaTitulo: "ITE_CODITE",
+    colunaNome: "ITE_DESITE",
     chave: "ITE_CODITE",
     graficoSugerido: { modo: "contagem", categoria: "ITE_CODGRU" },
     rotulosInversos: { FATDOR: "Pedidos com o item", DETMAT: "Usado em estruturas" },
@@ -1744,6 +1782,7 @@ export const PERFIS: Perfil[] = [
     colunasPadrao: ["MAR_CODMAR", "MAR_DESMAR", "MAR_CODEMP", "MAR_CODGRU", "MAR_FATCUS", "MAR_ATIVA_", "MAR_CODVEL", "MAR_ULTALT"],
     colunasFixas: ["MAR_CODMAR", "MAR_DESMAR"],
     colunaTitulo: "MAR_CODMAR",
+    colunaNome: "MAR_DESMAR",
     chave: "MAR_CODMAR",
     rotulosInversos: { CADITE: "Itens da marca" },
   },
@@ -1754,9 +1793,15 @@ export const PERFIS: Perfil[] = [
     colunasPadrao: ["CLI_CODCLI", "CLI_NOMCLI", "CLI_CGCCPF"],
     colunasFixas: ["CLI_CODCLI"],
     colunaTitulo: "CLI_CODCLI",
+    colunaNome: "CLI_NOMCLI",
     chave: "CLI_CODCLI",
     rotulosInversos: { FATGOR: "Pedidos do cliente" },
   },
+  // Cadastros apontados pelo pedido (Ver também → Cadastros). Reconhecidos só pela coluna-chave;
+  // o nome vai para a Tela do pedido ao lado do código (coluna de nome achada pelo prefixo da tabela).
+  ...CADASTROS_SIMPLES.map(
+    ([id, nome, chave]): Perfil => ({ id, nome, assinatura: [chave], colunaTitulo: chave, chave, colunasFixas: [chave] }),
+  ),
   {
     // HUBCitel (banco do HUB, não do ERP): cabeçalho do pedido, pelo order_id sem prefixo
     id: "HUB_PEDIDOS",
