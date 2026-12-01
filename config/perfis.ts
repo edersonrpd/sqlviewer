@@ -207,6 +207,8 @@ export type Perfil = {
    * Só entram as que o resultado deste perfil não tiver; cite-as nas seções da `tela`.
    */
   colunasLigadas?: { perfil: string; colunas: string[] }[];
+  /** visão em que a aba abre (padrão: "tela" com layout de Tela, senão "tabela"), ex.: "json" para o XML da NF-e */
+  visaoInicial?: "tela" | "tabela" | "json";
   /** layout da visão "Tela"; colunas não citadas vão para "Outros campos" */
 
   tela?: Tela;
@@ -1085,6 +1087,7 @@ export const BUSCAS_RAPIDAS: BuscaRapida[] = [
   { id: "item", grupo: "Autcom", rotulo: "Pedido – CADITE", perfil: "CADITE", coluna: "ITE_CODITE", exemplo: "00004" },
   { id: "fataut", grupo: "Autcom", rotulo: "FATAUT – NUMDOC", perfil: "FATAUT", coluna: "FAT_NUMDOC", exemplo: "000000970818", completarZeros: 12 },
   { id: "nfe", grupo: "Autcom", rotulo: "LOGNFE – NUMDOC", perfil: "LOGNFE", coluna: "NFE_NUMDOC", exemplo: "000000053684", completarZeros: 12 },
+  { id: "xmlnfe", grupo: "Autcom", rotulo: "XMLNFE – chave de acesso", perfil: "XMLNFE", coluna: "NFE_ACESSO", exemplo: "35261205914556000107550010000195321923549114" },
   // cadastro do produto com as tabelas de cadastro ligadas (marca…)
   {
     id: "produto",
@@ -1429,6 +1432,8 @@ export const PERFIS: Perfil[] = [
     colunaTitulo: "NFE_NUMDOC",
     graficoSugerido: { modo: "contagem", categoria: "NFE_STATUS" },
     rotulosInversos: { FATGOR: "Pedido (cabeçalho)" },
+    // XML autorizado da nota, pela chave de acesso (visão JSON/XML com as colunas do log marcadas)
+    relacoes: [{ perfil: "XMLNFE", colunaOrigem: "NFE_ACESSO", colunaDestino: "NFE_ACESSO", rotulo: "XML da NF-e" }],
     tela: {
       titulo: "NF-e",
       subtitulo: [
@@ -1483,6 +1488,18 @@ export const PERFIS: Perfil[] = [
         },
       ],
     },
+  },
+  {
+    // XML da NF-e (nfeProc: nota + protocolo de autorização), um por chave de acesso
+    id: "XMLNFE",
+    nome: "XML da NF-e",
+    assinatura: ["NFE_ACESSO", "NFE_ARQXML"],
+    colunasPadrao: ["NFE_ACESSO", "NFE_ARQXML"],
+    colunasFixas: ["NFE_ACESSO"],
+    colunaTitulo: "NFE_ACESSO",
+    chave: "NFE_ACESSO",
+    rotulosInversos: { LOGNFE: "Log da NF-e" },
+    visaoInicial: "json",
   },
   {
     id: "ADTCLI",
