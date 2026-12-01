@@ -328,3 +328,23 @@ export function calcularSaldo(dados: ResultadoParse, linhas: number[], cfg: NonN
   const r = (n: number) => Math.round(n * 100) / 100;
   return { creditos: r(creditos), debitos: r(debitos), saldo: r(creditos - debitos) };
 }
+
+/**
+ * Põe o nome do cadastro ao lado do código ("167 · VENDAS MERCADO LIVRE") nos campos
+ * cujas colunas apontam para um cadastro aberto. O valor original (copiar) não muda.
+ */
+export function comNomesDeCadastros(tela: TelaMontada, nomes: Map<string, string>): TelaMontada {
+  if (nomes.size === 0) return tela;
+  const campo = (c: CampoMontado): CampoMontado => {
+    const nome = nomes.get(c.nome);
+    return nome && !c.vazio && c.texto && !c.texto.includes(nome) ? { ...c, texto: `${c.texto} · ${nome}` } : c;
+  };
+  return {
+    ...tela,
+    chave: tela.chave && campo(tela.chave),
+    subtitulo: tela.subtitulo.map(campo),
+    destaques: tela.destaques.map(campo),
+    indicadores: tela.indicadores.map((i) => ({ ...i, campo: campo(i.campo), detalhes: i.detalhes.map(campo) })),
+    secoes: tela.secoes.map((sec) => ({ ...sec, campos: sec.campos.map(campo) })),
+  };
+}

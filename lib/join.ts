@@ -225,3 +225,25 @@ export function separarPorMarcadores(dados: ResultadoParse): ParteSeparada[] | n
     };
   });
 }
+
+/**
+ * Um SELECT só com todos os cadastros apontados pelo registro (vendedor, empresa,
+ * transportadora…), com marcadores para abrir uma aba por tabela ao colar.
+ * Só entram tabelas com perfil (reconhecidas ao colar). null quando não há nenhuma.
+ */
+export function sqlCadastros(cadastros: { tabela: string; colunaTabela: string; chave: string }[]): string | null {
+  const porTabela = new Map<string, { coluna: string; chaves: string[] }>();
+  for (const c of cadastros) {
+    if (!buscarPerfil(c.tabela)) continue;
+    const t = porTabela.get(c.tabela) ?? { coluna: c.colunaTabela, chaves: [] };
+    if (t.coluna !== c.colunaTabela) continue;
+    if (!t.chaves.includes(c.chave)) t.chaves.push(c.chave);
+    porTabela.set(c.tabela, t);
+  }
+  if (porTabela.size === 0) return null;
+  const tabelas = [...porTabela.entries()];
+  // apelidos tN (o CitelSQL repete o apelido nos nomes iguais; a separação já os tira)
+  const selects = tabelas.map(([t], k) => `'' AS \`${PREFIXO_MARCADOR}${t}\`, t${k + 1}.*`);
+  const joins = tabelas.map(([t, { coluna, chaves }], k) => `  LEFT JOIN ${t} t${k + 1}\n       ON t${k + 1}.${coluna} ${condicaoValores(chaves)}`);
+  return [`SELECT ${selects.join(",\n       ")}`, "  FROM (SELECT 1) t0", ...joins].join("\n") + ";";
+}

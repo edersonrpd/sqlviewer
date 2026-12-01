@@ -8,8 +8,10 @@ import { buscarPerfil } from "./perfis";
  * Separa os valores digitados/colados (vírgula, ponto e vírgula, espaço ou quebra de linha), sem aspas e sem repetição.
  * `soVirgula`: espaço faz parte do valor (ex.: nome de marca com espaço).
  */
-export function separarValores(texto: string, soVirgula = false): string[] {
+export function separarValores(texto: string, soVirgula = false, juntarBlocos = false): string[] {
   const vistos = new Set<string>();
+  // "3526 1205 9145 …" (chave de acesso como no DANFE) vira um número só; quebra de linha continua separando
+  if (juntarBlocos) texto = texto.replace(/(\d)[ \t]+(?=\d)/g, "$1");
   for (const bruto of texto.split(soVirgula ? /\s*[,;\n\r]+\s*/ : /[\s,;]+/)) {
     const v = bruto.replace(/^['"]+|['"]+$/g, "").trim();
     if (v) vistos.add(v);

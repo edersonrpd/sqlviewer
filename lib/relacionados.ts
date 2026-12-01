@@ -169,3 +169,70 @@ export function dadosComColunasLigadas(aba: Aba, registro: number, abas: Aba[]):
   if (colunas.length === aba.dados.colunas.length) return original;
   return { dados: { ...aba.dados, colunas, linhas: [linha] }, registro: 0 };
 }
+
+/**
+ * Nome/descrição de um registro: a `colunaNome` do perfil ou, sem ela, a primeira coluna
+ * de nome da tabela pelo prefixo da chave (OPE_NOM…, EMP_RAZ…, CND_DES…).
+ */
+export function nomeDoRegistro(aba: Aba, i: number): string | null {
+  const perfil = buscarPerfil(aba.perfilId);
+  const linha = aba.dados.linhas[i];
+  if (!linha) return null;
+  const valor = (j: number) => (j >= 0 ? chaveRelacao(linha[j]) : null);
+  const nomes = aba.dados.colunas.map((c) => c.nome.toUpperCase());
+  if (perfil?.colunaNome) {
+    const v = valor(nomes.indexOf(perfil.colunaNome.toUpperCase()));
+    if (v) return v;
+  }
+  const prefixo = (perfil?.chave ?? perfil?.colunaTitulo ?? "").split("_")[0];
+  if (!prefixo) return null;
+  for (const re of [/^NOM/, /^RAZ/, /^DES/, /^FAN/]) {
+    for (let j = 0; j < nomes.length; j++) {
+      const [p, resto] = [nomes[j].slice(0, prefixo.length + 1), nomes[j].slice(prefixo.length + 1)];
+      if (p !== `${prefixo}_` || !re.test(resto) || aba.dados.colunas[j].tipo !== "texto") continue;
+      const v = valor(j);
+      if (v) return v;
+    }
+  }
+  return null;
+}
+
+/**
+ * Nome de cada código do registro que aponta para um cadastro com a aba aberta
+ * (vendedor, empresa, transportadora… e o cliente), por nome de coluna.
+ * Ex.: FGO_CODVEN → "VENDAS MERCADO LIVRE".
+ */
+export function nomesDosCadastros(aba: Aba, registro: number, abas: Aba[]): Map<string, string> {
+  const res = new Map<string, string>();
+  const linha = aba.dados.linhas[registro];
+  const perfil = buscarPerfil(aba.perfilId);
+  if (!linha || !perfil) return res;
+  const tabelaDe = (a: Aba) => {
+    const p = buscarPerfil(a.perfilId);
+    return p ? (p.tabela ?? p.id) : null;
+  };
+  for (const c of perfil.cadastros ?? []) {
+    const j = aba.dados.colunas.findIndex((col) => col.nome === c.coluna);
+    const chave = j >= 0 ? chaveRelacao(linha[j]) : null;
+    if (chave === null || res.has(c.coluna)) continue;
+    for (const destino of abas.filter((a) => a.id !== aba.id && tabelaDe(a) === c.tabela)) {
+      const jd = destino.dados.colunas.findIndex((col) => col.nome === c.colunaTabela);
+      const [i] = jd < 0 ? [] : linhasLigadas(chave, destino.dados.linhas, jd, []);
+      const nome = i === undefined ? null : nomeDoRegistro(destino, i);
+      if (nome) {
+        res.set(c.coluna, nome);
+        break;
+      }
+    }
+  }
+  // relações simples com tabelas que têm nome (cliente do pedido, item, marca)
+  for (const r of relacionadosDoRegistro(aba, registro, abas)) {
+    const destino = abas.find((a) => a.id === r.abaId);
+    const lig = ligacoesDoPerfil(perfil.id).find((l) => l.perfilDestino === destino?.perfilId && l.colunaDestino === r.colunaDestinoNome);
+    if (!destino || !lig || r.chave === null || res.has(lig.colunaOrigem) || !buscarPerfil(destino.perfilId)?.colunaNome) continue;
+    const [i] = linhasLigadas(r.chave, destino.dados.linhas, r.colunaDestino, extrasLigacao(r.extras));
+    const nome = i === undefined ? null : nomeDoRegistro(destino, i);
+    if (nome) res.set(lig.colunaOrigem, nome);
+  }
+  return res;
+}

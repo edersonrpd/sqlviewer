@@ -10,9 +10,10 @@ import { chavesDoSelect } from "@/lib/exportar";
 import { formatarNumero } from "@/lib/formatacao";
 import { buscarPerfil, linhasLigadas } from "@/lib/perfis";
 import { resumoParaChamado } from "@/lib/resumoChamado";
-import { sqlJoin } from "@/lib/join";
+import { sqlCadastros, sqlJoin } from "@/lib/join";
 import {
   cadastrosPendentes,
+  nomesDosCadastros,
   extrasLigacao,
   dadosComColunasLigadas,
   relacionadosDoRegistro,
@@ -24,6 +25,7 @@ import {
 import {
   calcularSaldo,
   montarTela,
+  comNomesDeCadastros,
   resumoRegistro,
   sqlRelacionado,
   type CampoMontado,
@@ -78,7 +80,8 @@ export function TelaRegistro({ aba, abas, indices, atualizar, dispatch }: Props)
   const tela = useMemo(() => {
     if (registro === undefined) return null;
     const d = dadosComColunasLigadas(aba, registro, abas);
-    return montarTela(d.dados, d.registro, perfil);
+    // nome do vendedor, empresa, cliente… ao lado do código, quando a aba do cadastro está aberta
+    return comNomesDeCadastros(montarTela(d.dados, d.registro, perfil), nomesDosCadastros(aba, registro, abas));
   }, [aba, abas, registro, perfil]);
   const diagnostico = useMemo(
     () => (registro === undefined || !temDiagnostico(aba.perfilId) ? null : diagnosticar(aba, registro, abas)),
@@ -838,6 +841,7 @@ function BlocoPendentes({
   const [aviso, setAviso] = useAviso();
   const copiar = async (sql: string, msg: string) => setAviso((await copiarTexto(sql)) ? msg : "Não foi possível copiar");
 
+  const todosCadastros = sqlCadastros(cadastros);
   const item = (chave: string, rotulo: string, sql: string | null, motivo?: React.ReactNode, dica?: string) => (
     <li key={chave} className="rounded-lg border border-zinc-200 bg-white/70 px-2.5 py-2 dark:border-zinc-800 dark:bg-white/[0.03]">
       <div className="flex items-center justify-between gap-2">
@@ -909,6 +913,9 @@ function BlocoPendentes({
           </button>
           {verCadastros && (
             <ul className="mt-1.5 space-y-1.5">
+              {todosCadastros &&
+                cadastros.length > 1 &&
+                item("todos-cadastros", "Todos de uma vez", todosCadastros, undefined, "Um SELECT só: ao colar, abre uma aba por cadastro e os nomes aparecem na Tela")}
               {cadastros.map((c) =>
                 item(
                   `${c.tabela}-${c.colunas[0]}`,
