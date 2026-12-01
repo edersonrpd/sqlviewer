@@ -427,12 +427,12 @@ const VISOES = [
   { id: "fluxo", rotulo: "Fluxo" },
   { id: "relacoes", rotulo: "Relações" },
   { id: "valores", rotulo: "Valores" },
-  { id: "json", rotulo: "JSON" },
+  { id: "json", rotulo: "JSON/XML" },
   { id: "estrutura", rotulo: "Estrutura" },
   { id: "graficos", rotulo: "Gráficos" },
 ] as const;
 
-/** Tela / Tabela / Fluxo / Relações / Valores / JSON / Estrutura / Gráficos com um indicador que desliza (com leve "mola") até a visão escolhida. */
+/** Tela / Tabela / Fluxo / Relações / Valores / JSON/XML / Estrutura / Gráficos com um indicador que desliza (com leve "mola") até a visão escolhida. */
 function SeletorVisao({ visao, onTrocar }: { visao: Aba["visao"]; onTrocar: (v: Aba["visao"]) => void }) {
   const pos = Math.max(0, VISOES.findIndex((v) => v.id === visao));
   return (

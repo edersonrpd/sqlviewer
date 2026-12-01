@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import type { Aba, Acao } from "@/lib/estado";
 import { formatarNumero, formatarValor } from "@/lib/formatacao";
 import { buscarNoJson, correspondencias, fontesJson, indiceDeValores, juntarCaminho, lerJson, type Correspondencia } from "@/lib/jsonVisao";
+import { indentarXml, pareceXml } from "@/lib/xml";
 import { montarConciliacoes, valoresRepetidos, type ConciliacaoMontada, type LadoConciliacao } from "@/lib/valores";
 import { IconeCopiar, IconeSeta } from "./Icones";
 import { MolduraRegistro, type PropsVisao } from "./VisoesRegistro";
@@ -209,7 +210,7 @@ function CartaoConciliacao({ c }: { c: ConciliacaoMontada }) {
   );
 }
 
-/* ------------------------------------------------------------------- JSON */
+/* --------------------------------------------------------------- JSON/XML */
 
 export function JsonRegistro(props: PropsVisao) {
   const { aba, abas } = props;
@@ -229,11 +230,11 @@ function caminhosInternos(dado: unknown, caminho = "$", res: string[] = []): str
   return res;
 }
 
-/** Abertos de início: até o 2º nível, menos listas grandes. */
-function abertosIniciais(dado: unknown): Set<string> {
+/** Abertos de início: até o 2º nível (no XML, que tem mais níveis de envelope, até o 3º), menos listas grandes. */
+function abertosIniciais(dado: unknown, maxNivel = 2): Set<string> {
   const res = new Set<string>();
   const visitar = (v: unknown, caminho: string, nivel: number) => {
-    if (v === null || typeof v !== "object" || nivel > 2) return;
+    if (v === null || typeof v !== "object" || nivel > maxNivel) return;
     if (Array.isArray(v) && v.length > 20) return;
     res.add(caminho);
     const filhos: [string | number, unknown][] = Array.isArray(v) ? v.map((x, k) => [k, x]) : Object.entries(v as object);
@@ -260,7 +261,8 @@ function ConteudoJson({ aba, abas, registro, avisar }: { aba: Aba; abas: Aba[]; 
   const [fonteId, setFonteId] = useState<string | null>(null);
   const fonte = fontes.find((f) => f.id === fonteId) ?? fontes[0];
   const [abertosPor, setAbertosPor] = useState<Record<string, Set<string>>>({});
-  const abertos = fonte ? (abertosPor[fonte.id] ?? abertosIniciais(fonte.dado)) : new Set<string>();
+  const xml = fonte?.formato === "xml";
+  const abertos = fonte ? (abertosPor[fonte.id] ?? abertosIniciais(fonte.dado, xml ? 3 : 2)) : new Set<string>();
   const setAbertos = (s: Set<string>) => fonte && setAbertosPor((m) => ({ ...m, [fonte.id]: s }));
   const [busca, setBusca] = useState("");
   const [selecionado, setSelecionado] = useState<string | null>(null);
@@ -271,8 +273,9 @@ function ConteudoJson({ aba, abas, registro, avisar }: { aba: Aba; abas: Aba[]; 
   if (!fonte) {
     return (
       <div className="painel p-8 text-center text-sm text-zinc-500">
-        Nenhuma coluna com JSON neste registro nem nas abas ligadas a ele.
+        Nenhuma coluna com JSON ou XML neste registro nem nas abas ligadas a ele.
         <span className="mt-1 block text-xs">No pedido (FATGOR), o JSON vem do log do HUB: cole a consulta da HUBCIT_LOGPED para ver aqui.</span>
+        <span className="mt-1 block text-xs">No log da NF-e (LOGNFE), o XML vem da XMLNFE: cole a consulta da XMLNFE pela chave de acesso (NFE_ACESSO).</span>
       </div>
     );
   }
@@ -283,13 +286,13 @@ function ConteudoJson({ aba, abas, registro, avisar }: { aba: Aba; abas: Aba[]; 
   const linha = aba.dados.linhas[registro];
   const colunasRegistro = aba.dados.colunas
     .map((c, j) => ({ c, v: linha[j] }))
-    .filter(({ v }) => v !== null && v.trim() !== "" && lerJson(v) === undefined);
+    .filter(({ v }) => v !== null && v.trim() !== "" && lerJson(v) === undefined && !pareceXml(v));
   const abertosEfetivos = busca.trim() ? new Set([...abertos, ...resultado.abrir]) : abertos;
 
   return (
     <div className="space-y-3">
       {fontes.length > 1 && (
-        <div role="tablist" aria-label="JSON" className="flex flex-wrap gap-1.5">
+        <div role="tablist" aria-label="JSON e XML" className="flex flex-wrap gap-1.5">
           {fontes.map((f) => (
             <button
               key={f.id}
@@ -309,7 +312,7 @@ function ConteudoJson({ aba, abas, registro, avisar }: { aba: Aba; abas: Aba[]; 
       <div className="grid items-start gap-4 lg:grid-cols-[20rem_minmax(0,1fr)]">
         <section className="painel p-3.5 lg:sticky lg:top-5 lg:max-h-[calc(100vh-8rem)] lg:overflow-y-auto" aria-label="Colunas do registro">
           <h3 className="text-[13px] font-semibold">Colunas · {aba.nome}</h3>
-          <p className="mt-0.5 text-xs text-zinc-500">Clique num valor do JSON: as colunas com o mesmo valor ficam marcadas.</p>
+          <p className="mt-0.5 text-xs text-zinc-500">Clique num valor do {xml ? "XML" : "JSON"}: as colunas com o mesmo valor ficam marcadas.</p>
           <dl className="m-0 mt-2.5 divide-y divide-zinc-100 dark:divide-zinc-800">
             {colunasRegistro.map(({ c, v }) => {
               const marcada = colunasSel.has(c.nome);
@@ -330,11 +333,11 @@ function ConteudoJson({ aba, abas, registro, avisar }: { aba: Aba; abas: Aba[]; 
           )}
         </section>
 
-        <section className="painel overflow-hidden" aria-label="Árvore do JSON">
+        <section className="painel overflow-hidden" aria-label={xml ? "Árvore do XML" : "Árvore do JSON"}>
           <div className="flex flex-wrap items-center gap-2 border-b border-zinc-100 px-3.5 py-2.5 dark:border-zinc-800">
             <label className="flex h-8 w-64 items-center gap-2 rounded-lg border border-zinc-200 bg-white px-2.5 dark:border-zinc-700 dark:bg-zinc-950">
-              <span className="sr-only">Buscar chave ou valor</span>
-              <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar chave ou valor" className="min-w-0 flex-1 bg-transparent text-[13px] outline-none" />
+              <span className="sr-only">{xml ? "Buscar tag ou valor" : "Buscar chave ou valor"}</span>
+              <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder={xml ? "Buscar tag ou valor" : "Buscar chave ou valor"} className="min-w-0 flex-1 bg-transparent text-[13px] outline-none" />
             </label>
             {busca.trim() && <span className="text-xs text-zinc-500">{resultado.achados.size} achado(s)</span>}
             <span className="ml-auto flex flex-wrap gap-1.5">
@@ -344,8 +347,11 @@ function ConteudoJson({ aba, abas, registro, avisar }: { aba: Aba; abas: Aba[]; 
               <button className="btn" onClick={() => setAbertos(new Set(["$"]))}>
                 Recolher
               </button>
-              <button className="btn" onClick={() => copiar(JSON.stringify(fonte.dado, null, 2), "JSON copiado")}>
-                <IconeCopiar className="h-3.5 w-3.5" /> Copiar JSON
+              <button
+                className="btn"
+                onClick={() => (xml ? copiar(indentarXml(fonte.texto), "XML copiado") : copiar(JSON.stringify(fonte.dado, null, 2), "JSON copiado"))}
+              >
+                <IconeCopiar className="h-3.5 w-3.5" /> {xml ? "Copiar XML" : "Copiar JSON"}
               </button>
             </span>
           </div>
@@ -380,6 +386,7 @@ function ConteudoJson({ aba, abas, registro, avisar }: { aba: Aba; abas: Aba[]; 
               selecionado={selecionado}
               selecionar={setSelecionado}
               indice={indice}
+              xml={xml}
             />
           </div>
         </section>
@@ -399,6 +406,7 @@ function NoJson({
   selecionado,
   selecionar,
   indice,
+  xml,
 }: {
   nome: string | number | null;
   valor: unknown;
@@ -410,13 +418,23 @@ function NoJson({
   selecionado: string | null;
   selecionar: (c: string) => void;
   indice: Map<string, Correspondencia[]>;
+  /** XML convertido: chaves são tags ("@nome" = atributo) e os valores, texto sem aspas */
+  xml?: boolean;
 }) {
   const recuo = { paddingLeft: nivel * 18 + 6 };
   const achado = achados.has(caminho);
   const sel = selecionado === caminho;
   const fundo = sel ? "bg-indigo-100 dark:bg-indigo-950/60" : achado ? "bg-amber-100 dark:bg-amber-900/40" : "hover:bg-zinc-100 dark:hover:bg-white/5";
   const rotulo =
-    nome === null ? null : typeof nome === "number" ? <span className="text-zinc-500">{nome}:</span> : <span className="text-violet-700 dark:text-violet-300">&quot;{nome}&quot;:</span>;
+    nome === null ? null : typeof nome === "number" ? (
+      <span className="text-zinc-500">{nome}:</span>
+    ) : xml && nome.startsWith("@") ? (
+      <span className="text-sky-700 dark:text-sky-300">{nome.slice(1)}=</span>
+    ) : xml ? (
+      <span className="text-violet-700 dark:text-violet-300">&lt;{nome}&gt;</span>
+    ) : (
+      <span className="text-violet-700 dark:text-violet-300">&quot;{nome}&quot;:</span>
+    );
 
   if (valor !== null && typeof valor === "object") {
     const lista = Array.isArray(valor);
@@ -429,7 +447,7 @@ function NoJson({
           {rotulo}
           <span className="text-zinc-500">
             {lista ? `[${filhos.length}]` : `{${filhos.length}}`}
-            {!aberto && (lista ? " …" : ` ${filhos.slice(0, 3).map(([k]) => k).join(", ")}${filhos.length > 3 ? ", …" : ""}`)}
+            {!aberto && (lista ? " …" : ` ${filhos.slice(0, 3).map(([k]) => (xml && String(k).startsWith("@") ? String(k).slice(1) : k)).join(", ")}${filhos.length > 3 ? ", …" : ""}`)}
           </span>
         </button>
         {aberto &&
@@ -446,6 +464,7 @@ function NoJson({
               selecionado={selecionado}
               selecionar={selecionar}
               indice={indice}
+              xml={xml}
             />
           ))}
       </div>
@@ -465,7 +484,9 @@ function NoJson({
     <button type="button" onClick={() => selecionar(caminho)} style={recuo} className={`flex w-full flex-wrap items-center gap-x-1.5 rounded text-left ${fundo}`}>
       <span className="w-3.5 shrink-0" />
       {rotulo}
-      <span className={`break-all ${cor}`}>{valor === null ? "null" : typeof valor === "string" ? `"${valor}"` : String(valor)}</span>
+      <span className={`break-all ${cor}`}>
+        {valor === null ? "null" : typeof valor === "string" ? (xml ? valor === "" ? <span className="text-zinc-400 italic">(vazio)</span> : valor : `"${valor}"`) : String(valor)}
+      </span>
       {corr.slice(0, 2).map((c) => (
         <span
           key={c.coluna}

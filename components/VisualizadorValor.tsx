@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { formatarValor, NOMES_TIPOS } from "@/lib/formatacao";
 import type { ResultadoParse } from "@/lib/tipos";
+import { indentarXml, pareceXml } from "@/lib/xml";
 import { IconeCopiar, IconeX } from "./Icones";
 import { copiarTexto, useAviso } from "./util";
 
@@ -16,18 +17,7 @@ export function valorEstruturado(v: string): { tipo: "JSON" | "XML"; texto: stri
       return null;
     }
   }
-  if (t.startsWith("<") && t.endsWith(">") && /<\/?[A-Za-z]/.test(t)) {
-    // recuo simples: uma tag por linha, aninhamento por 2 espaços
-    let nivel = 0;
-    const partes = t.replace(/>\s*</g, ">\n<").split("\n");
-    const linhas = partes.map((p) => {
-      if (/^<\//.test(p)) nivel = Math.max(0, nivel - 1);
-      const l = "  ".repeat(nivel) + p;
-      if (/^<[^!?/][^>]*[^/]>$/.test(p) && !/<\/[^>]+>$/.test(p)) nivel++;
-      return l;
-    });
-    return { tipo: "XML", texto: linhas.join("\n") };
-  }
+  if (pareceXml(t)) return { tipo: "XML", texto: indentarXml(t) };
   return null;
 }
 

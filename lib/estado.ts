@@ -166,7 +166,7 @@ export function reducer(estado: Estado, acao: Acao): Estado {
         selecionadas: new Set(),
         grafico: sugerirGrafico(dados, perfil),
         // perfis com layout de tela abrem como formulário; os demais como tabela
-        visao: perfil?.tela ? "tela" : "tabela",
+        visao: perfil?.visaoInicial ?? (perfil?.tela ? "tela" : "tabela"),
         registro: null,
         registroTela: null,
       };
