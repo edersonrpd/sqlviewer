@@ -170,6 +170,9 @@ export function partesComRegistros(partes: ParteSeparada[]): ParteSeparada[] {
   }));
 }
 
+/** "t10.NFE_ACESSO" → "NFE_ACESSO": apelido das tabelas do JOIN gerado (t0, t1…). */
+const semApelido = (nome: string) => nome.replace(/^t\d+\./, "");
+
 export function separarPorMarcadores(dados: ResultadoParse): ParteSeparada[] | null {
   const marcadores = dados.colunas
     .map((c, j) => ({ j, nome: c.original }))
@@ -193,10 +196,11 @@ export function separarPorMarcadores(dados: ResultadoParse): ParteSeparada[] | n
       vistas.add(assinatura);
       linhas.push(parte);
     }
-    // nomes originais da tabela (o "(2)" só existia por causa do JOIN)
+    // nomes originais da tabela (o "(2)" só existia por causa do JOIN; o CitelSQL também
+    // põe o apelido da tabela no nome repetido, ex.: "t10.NFE_ACESSO" na XMLNFE)
     const usados = new Map<string, number>();
     const colunas: Coluna[] = js.map((j, x) => {
-      const original = dados.colunas[j].original;
+      const original = semApelido(dados.colunas[j].original);
       const n = (usados.get(original) ?? 0) + 1;
       usados.set(original, n);
       const { tipo, casas } = inferirTipo(linhas.map((l) => l[x]));
