@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { BUSCAS_RAPIDAS } from "@/config/perfis";
 import { identificarMarketplace } from "@/lib/marketplace";
 import { conversaoDaBusca, montarConsulta, separarValores, temJoin } from "@/lib/montar";
-import { buscarPerfil } from "@/lib/perfis";
+import { buscarPerfil, ligacoesEmOutroBanco } from "@/lib/perfis";
 import { CodigoSql } from "./CodigoSql";
 import { IconeCopiar } from "./Icones";
 import { SeloMarketplace } from "./SeloMarketplace";
@@ -27,6 +27,8 @@ export function MontarConsulta() {
   const busca = BUSCAS_RAPIDAS.find((b) => b.id === id) ?? BUSCAS_RAPIDAS[0];
   // tabelas de outro banco (ex.: HUB): o SQL não roda no banco do ERP
   const banco = buscarPerfil(busca.perfil)?.banco;
+  // tabelas ligadas que ficam em outro banco (ERP × HUB): nunca entram no JOIN, consulta à parte
+  const emOutroBanco = useMemo(() => ligacoesEmOutroBanco(busca.perfil), [busca.perfil]);
   const podeJoin = useMemo(() => temJoin(busca), [busca]);
   const valores = useMemo(
     () => separarValores(texto, busca.separarSoPorVirgula, busca.juntarBlocosDeDigitos),
@@ -118,6 +120,12 @@ export function MontarConsulta() {
         )}
         {aviso && <span className="text-xs text-emerald-600">{aviso}</span>}
       </div>
+      {emOutroBanco.length > 0 && (
+        <p className="mt-2 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+          {emOutroBanco.map((o) => `${o.rotulo} (banco ${o.banco === "ERP" ? "do Autcom" : `do ${o.banco}`})`).join(", ")}: fica em outro servidor e não entra no JOIN.
+          Depois de colar este resultado, pegue o SELECT em <strong>Ver também</strong> na Tela, rode no outro banco e cole também para complementar.
+        </p>
+      )}
       {/* valores com espaço (ex.: marcas): mostra como o texto foi separado */}
       {busca.separarSoPorVirgula && valores.length > 0 && (
         <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Valores da busca">

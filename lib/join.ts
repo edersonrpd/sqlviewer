@@ -1,7 +1,7 @@
 import type { Perfil, Relacao } from "@/config/perfis";
 import { inferirTipo } from "./parser";
 import { literalSql } from "./sql";
-import { buscarPerfil, chaveRelacao, ligacoesDoPerfil, type LigacaoPerfil } from "./perfis";
+import { buscarPerfil, chaveRelacao, ligacoesDoPerfil, outroBanco, type LigacaoPerfil } from "./perfis";
 import type { Coluna, ResultadoParse, Valor } from "./tipos";
 
 /**
@@ -84,8 +84,9 @@ export function sqlJoinPor(
   const todas: LigacaoPerfil[] = fixas
     ? fixas.map((r) => ({ perfilDestino: r.perfil, colunaOrigem: r.colunaOrigem, colunaDestino: r.colunaDestino, extras: r.extras ?? [], rotulo: r.rotulo }))
     : ligacoesDoPerfil(perfil.id);
+  // tabela de outro banco (ex.: HUB × ERP) não tem como entrar num JOIN
   const ligacoes = todas
-    .filter((l) => !l.foraDoJoin && existe(l.colunaOrigem))
+    .filter((l) => !l.foraDoJoin && !outroBanco(perfil.id, l.perfilDestino) && existe(l.colunaOrigem))
     .map((l) => ({ ...l, extras: l.extras.filter((e) => existe(e.origem)) }));
   if (ligacoes.length === 0) return null;
 
@@ -120,7 +121,7 @@ export function sqlJoinPor(
     // só quando a ligação também desce, para não subir de volta e puxar tudo do pai
     if (fixas || !perfil.relacoes?.some((r) => r.perfil === l.perfilDestino)) return;
     for (const r of buscarPerfil(l.perfilDestino)?.relacoes ?? []) {
-      if (r.foraDoJoin || incluidos.has(r.perfil)) continue;
+      if (r.foraDoJoin || incluidos.has(r.perfil) || outroBanco(l.perfilDestino, r.perfil)) continue;
       incluidos.add(r.perfil);
       juntar(r.perfil, r.colunaDestino, a, r.colunaOrigem, r.extras);
     }

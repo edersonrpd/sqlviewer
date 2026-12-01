@@ -165,6 +165,13 @@ devolve achados. Para criar uma regra nova, copie uma existente e acrescente um 
   as tabelas relacionadas. Os tipos ficam em `BUSCAS_RAPIDAS`, em `config/perfis.ts`. Nas buscas com `completarZeros` (hoje
   **Pedido – NUMDOC**, **Pedido – NUMFAT**, **FATAUT – NUMDOC** e **LOGNFE – NUMDOC**, 12 caracteres), um número só com dígitos é completado
   com zeros à esquerda: `6136` vira `000000006136`.
+- **Pedido no Autcom × pedido no HUBCitel**: o pedido integrado no Autcom tem o número do
+  marketplace com prefixo (`FGO_NUMPOK` = `MLB_SHML…`, `AMZ_…`, `MGL_…`, `SHP_…`, `IFD_…`); no
+  HUB, o `order_id` fica sem ele. As duas tabelas se ligam convertendo o número para o formato
+  de cada lado. Como o HUB fica em **outro servidor/banco**, essa ligação **nunca entra no JOIN**:
+  no **Ver também** da Tela aparece o `SELECT` separado com o aviso de outro banco, e o
+  **Montar consulta** avisa que o pedido do outro lado precisa ser consultado à parte. Com as
+  duas abas abertas, a Tela de um mostra o registro ligado do outro.
 - **Comparar**: marque 2 linhas na tabela e clique em **Comparar** para ver só as colunas
   que diferem (com o rótulo da Tela ao lado do nome técnico). **UPDATE B ← A** / **A ← B**
   copia o `UPDATE` que leva os valores de um registro para o outro, nas colunas diferentes

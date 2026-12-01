@@ -72,7 +72,7 @@ describe("chaves de relação", () => {
 
 describe("ligacoesDoPerfil", () => {
   it("FATGOR enxerga as relações que declarou", () => {
-    expect(ligacoesDoPerfil("FATGOR").map((l) => l.perfilDestino)).toEqual(["FATDOR", "EXTGOR", "CADCLI", "MOVCAR", "HUBCIT_INFPED", "HUBCIT_LOGPED", "LOGNFE", "ADTCLI", "FATAUT"]);
+    expect(ligacoesDoPerfil("FATGOR").map((l) => l.perfilDestino)).toEqual(["FATDOR", "EXTGOR", "CADCLI", "MOVCAR", "HUBCIT_INFPED", "HUBCIT_LOGPED", "LOGNFE", "ADTCLI", "FATAUT", "HUB_PEDIDOS"]);
   });
 
   it("a relação vale no sentido inverso", () => {
@@ -145,7 +145,7 @@ describe("mapa de relações", () => {
     expect(no("FATDOR").x).toBeGreaterThan(no("FATGOR").x);
     expect(no("CADITE").x).toBeGreaterThan(no("FATDOR").x);
     // chave composta sai com AND; tabela do outro banco com o nome real
-    const hub = m.arestas.find((a) => a.de === "HUB_PEDIDOS")!;
+    const hub = m.arestas.find((a) => a.de === "HUB_PEDIDOS" && a.para === "HUB_ITENS_PEDIDOS")!;
     expect(condicaoJoin(no("HUB_PEDIDOS"), no("HUB_ITENS_PEDIDOS"), hub.ligacoes[0])).toBe(
       "pedidos.order_id = itens_pedidos.order_id AND pedidos.dominio = itens_pedidos.dominio",
     );

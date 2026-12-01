@@ -1,4 +1,5 @@
 import { PERFIS, type Perfil } from "@/config/perfis";
+import { normalizarNumpok, removerPrefixoMarketplace } from "./marketplace";
 import type { Valor } from "./tipos";
 
 export type Deteccao =
@@ -53,6 +54,8 @@ export type LigacaoPerfil = {
   foraDoJoin?: boolean;
   /** nenhum registro ligado é normal: texto neutro no lugar do aviso */
   vazioNormal?: string;
+  /** chave com/sem o prefixo do marketplace conforme o lado (ERP × HUB) */
+  chaveMarketplace?: boolean;
 };
 
 /**
@@ -71,6 +74,7 @@ export function ligacoesDoPerfil(perfilId: string, perfis: Perfil[] = PERFIS): L
       rotulo: r.rotulo,
       ...(r.foraDoJoin ? { foraDoJoin: true } : {}),
       ...(r.vazioNormal ? { vazioNormal: r.vazioNormal } : {}),
+      ...(r.chaveMarketplace ? { chaveMarketplace: true } : {}),
     });
   }
   for (const p of perfis) {
@@ -85,6 +89,7 @@ export function ligacoesDoPerfil(perfilId: string, perfis: Perfil[] = PERFIS): L
         rotulo: atual?.rotulosInversos?.[p.id] ?? p.nome,
         ...(r.inversoForaDoJoin ? { foraDoJoin: true } : {}),
         ...(r.inversoVazioNormal ? { vazioNormal: r.inversoVazioNormal } : {}),
+        ...(r.chaveMarketplace ? { chaveMarketplace: true } : {}),
       });
     }
   }
@@ -108,4 +113,31 @@ export function linhasLigadas(valor: Valor, destino: Valor[][], jDestino: number
     if (chaveRelacao(l[jDestino]) === k && ks.every((e) => chaveRelacao(l[e.j]) === e.k)) res.push(i);
   }
   return res;
+}
+
+/**
+ * Chave no formato da tabela de destino. Numa ligação por número de marketplace, o ERP
+ * grava com prefixo (MLB_SHML…) e o HUB sem (SHML…); as demais chaves ficam como estão.
+ */
+export function chaveParaDestino(chave: string | null, lig: Pick<LigacaoPerfil, "chaveMarketplace" | "perfilDestino">, perfis: Perfil[] = PERFIS): string | null {
+  if (chave === null || !lig.chaveMarketplace) return chave;
+  return buscarPerfil(lig.perfilDestino, perfis)?.banco === "HUB" ? removerPrefixoMarketplace(chave) : normalizarNumpok(chave);
+}
+
+/** Banco da tabela de destino quando é diferente do da origem (ex.: "HUB" a partir do ERP); senão null. */
+export function outroBanco(origem: string | null | undefined, destino: string, perfis: Perfil[] = PERFIS): string | null {
+  const a = buscarPerfil(origem, perfis)?.banco ?? "ERP";
+  const b = buscarPerfil(destino, perfis)?.banco ?? "ERP";
+  return a === b ? null : b;
+}
+
+/** Tabelas ligadas a este perfil que ficam em outro banco (uma por tabela), com o rótulo da ligação. */
+export function ligacoesEmOutroBanco(perfilId: string, perfis: Perfil[] = PERFIS): { perfil: string; rotulo: string; banco: string }[] {
+  const vistos = new Set<string>();
+  return ligacoesDoPerfil(perfilId, perfis).flatMap((l) => {
+    const banco = outroBanco(perfilId, l.perfilDestino, perfis);
+    if (!banco || vistos.has(l.perfilDestino)) return [];
+    vistos.add(l.perfilDestino);
+    return [{ perfil: l.perfilDestino, rotulo: l.rotulo, banco }];
+  });
 }
