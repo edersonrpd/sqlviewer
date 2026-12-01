@@ -1,4 +1,5 @@
 import type { CampoTela, CorStatus, Perfil } from "@/config/perfis";
+import { decodificarChave, descreverChave } from "./chaveAcesso";
 import { textoResumoLog } from "./logs";
 import { colunaDestaque } from "./destaque";
 import { formatarValor } from "./formatacao";
@@ -20,6 +21,10 @@ export type CampoMontado = {
   vazio: boolean;
   numerico: boolean;
   largo: boolean;
+  /** linha de apoio abaixo do valor (ex.: chave de acesso decodificada) */
+  nota?: string;
+  /** a nota aponta um problema (ex.: dígito verificador inválido) */
+  notaAlerta?: boolean;
 };
 
 export type StatusMontado = { rotulo: string; nome: string; texto: string; cor: CorStatus };
@@ -110,7 +115,10 @@ export function montarCampo(dados: ResultadoParse, linha: Valor[], j: number, de
     if (h) texto = texto ? `${texto} ${h}` : h;
   }
   const vazio = raw === null || raw.trim() === "" || (numerico && ehZero(raw.trim()));
-  return { j, rotulo: def?.rotulo ?? col.nome, nome: col.nome, raw, texto, vazio, numerico, largo: !!def?.largo || (raw?.length ?? 0) > 40 };
+  const campo: CampoMontado = { j, rotulo: def?.rotulo ?? col.nome, nome: col.nome, raw, texto, vazio, numerico, largo: !!def?.largo || (raw?.length ?? 0) > 40 };
+  // chave de acesso: UF, mês/ano, emitente, modelo, série, número e o dígito verificador conferido
+  const nota = def?.formato === "chaveAcesso" ? descreverChave(raw) : null;
+  return nota ? { ...campo, nota, notaAlerta: !decodificarChave(raw)!.dvOk } : campo;
 }
 
 /**
@@ -171,7 +179,7 @@ export function montarTela(dados: ResultadoParse, registro: number, perfil?: Per
     const campo = montarCampo(dados, linha, j, ind);
     if (ind.ocultarVazio && campo.vazio) return [];
     const v = campo.raw;
-    const cor: CorStatus = campo.vazio ? "cinza" : ((v !== null && ind.cores?.[v]) || ind.cor || "azul");
+    const cor: CorStatus = campo.vazio ? "cinza" : corPorTexto(ind, linha, porNome) || (v !== null && ind.cores?.[v]) || ind.cor || "azul";
     return [{ campo, detalhes: resolver(ind.detalhes, false), cor }];
   });
   const destaques = resolver(tela?.destaques, false);
@@ -347,4 +355,16 @@ export function comNomesDeCadastros(tela: TelaMontada, nomes: Map<string, string
     indicadores: tela.indicadores.map((i) => ({ ...i, campo: campo(i.campo), detalhes: i.detalhes.map(campo) })),
     secoes: tela.secoes.map((sec) => ({ ...sec, campos: sec.campos.map(campo) })),
   };
+}
+
+const semAcento = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/** Cor do indicador pelo texto de outra coluna (ex.: "Rejeição: …" no retorno da SEFAZ → vermelho). */
+function corPorTexto(ind: { corPorTexto?: { coluna: string; regras: { contem: string; cor: CorStatus }[] } }, linha: Valor[], porNome: Map<string, number>): CorStatus | null {
+  const cfg = ind.corPorTexto;
+  const j = cfg ? porNome.get(cfg.coluna) : undefined;
+  const texto = j === undefined ? null : linha[j];
+  if (!cfg || !texto) return null;
+  const t = semAcento(texto);
+  return cfg.regras.find((r) => t.includes(semAcento(r.contem)))?.cor ?? null;
 }

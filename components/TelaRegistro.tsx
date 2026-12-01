@@ -10,6 +10,9 @@ import { chavesDoSelect } from "@/lib/exportar";
 import { formatarNumero } from "@/lib/formatacao";
 import { buscarPerfil, linhasLigadas } from "@/lib/perfis";
 import { resumoParaChamado } from "@/lib/resumoChamado";
+import { fontesJson } from "@/lib/jsonVisao";
+import { lerNFe } from "@/lib/nfe";
+import { ResumoNFe } from "./ResumoNFe";
 import { sqlCadastros, sqlJoin } from "@/lib/join";
 import {
   cadastrosPendentes,
@@ -92,6 +95,12 @@ export function TelaRegistro({ aba, abas, indices, atualizar, dispatch }: Props)
   const cadastros = useMemo(() => (registro === undefined ? [] : cadastrosPendentes(aba, registro)), [aba, registro]);
   const join = useMemo(() => (registro === undefined ? null : sqlJoin(dados, registro, aba.perfilId)), [dados, registro, aba.perfilId]);
   const exibidas = useMemo(() => colunasExibidas(aba), [aba]);
+  // resumo da NF-e quando o registro tem (ou está ligado a) um XML de nota: XMLNFE e LOGNFE
+  const nfe = useMemo(() => {
+    if (registro === undefined) return null;
+    const xml = fontesJson(aba, registro, abas).find((f) => f.formato === "xml");
+    return xml ? lerNFe(xml.texto) : null;
+  }, [aba, registro, abas]);
 
   if (registro === undefined || !tela) {
     return <p className="p-8 text-center text-sm text-zinc-500">Nenhum registro corresponde aos filtros atuais.</p>;
@@ -222,6 +231,8 @@ export function TelaRegistro({ aba, abas, indices, atualizar, dispatch }: Props)
             </header>
 
             {diagnostico && <PainelDiagnostico diagnostico={diagnostico} />}
+
+            {nfe && <ResumoNFe nfe={nfe} />}
 
             {/* valores principais */}
             {tela.destaques.length > 0 && (
@@ -615,6 +626,9 @@ function Campo({
             }`}
           >
             {c.texto === null ? <span className="valor-null">NULL</span> : c.texto === "" ? <span className="valor-null">vazio</span> : c.texto}
+            {c.nota && (
+              <span className={`mt-0.5 block text-xs font-normal ${c.notaAlerta ? "text-red-700 dark:text-red-400" : "text-zinc-500"}`}>{c.nota}</span>
+            )}
           </span>
         )}
         <button
