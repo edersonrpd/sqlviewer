@@ -3,7 +3,8 @@ import { formatarData } from "./formatacao";
 import { resumirLog } from "./logs";
 import { buscarPerfil, chaveRelacao, linhasLigadas } from "./perfis";
 import { extrasLigacao, relacionadosDoRegistro } from "./relacionados";
-import { calcularSaldo } from "./tela";
+import { codigoNormalizado, digitos, lerNFe, type NFe } from "./nfe";
+import { calcularSaldo, valorJson } from "./tela";
 import type { ResultadoParse } from "./tipos";
 
 /**
@@ -35,6 +36,11 @@ export type Contexto = {
   relacionado: (perfil: string) => Relacao | null;
   /** valor de uma coluna numa linha de outra aba */
   valorEm: (r: Relacao, i: number, coluna: string) => string | null;
+  /**
+   * XML da NF-e do pedido (FATGOR → LOGNFE pela fatura → XMLNFE pela chave). null quando
+   * não há nota no log; `pendente` quando falta abrir a aba; `falta` quando o XML não veio.
+   */
+  nota: () => { nfe: NFe; chave: string } | { pendente: string } | { falta: string } | null;
 };
 
 type Resultado = Achado | Achado[] | { pendente: string } | null;
@@ -43,6 +49,27 @@ type Regra = (c: Contexto) => Resultado;
 const moeda = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 const brl = (n: number) => moeda.format(n);
 const iguais = (a: number, b: number) => Math.abs(a - b) < 0.005;
+const qtd = (n: number) => n.toLocaleString("pt-BR", { maximumFractionDigits: 4 });
+
+/** Nota do pedido já lida, ou null quando a verificação não se aplica (sem fatura, sem nota, aba faltando). */
+function notaLida(c: Contexto): { nfe: NFe; chave: string } | null {
+  if (!c.texto("FGO_NUMFAT")) return null;
+  const n = c.nota();
+  return n && "nfe" in n ? n : null;
+}
+
+/** Soma quantidade e valor por código do item (sem zeros à esquerda). */
+function somarPorCodigo(itens: { codigo: string; qtd: number; valor: number; descricao: string }[]) {
+  const m = new Map<string, { qtd: number; valor: number; descricao: string }>();
+  for (const i of itens) {
+    const k = codigoNormalizado(i.codigo);
+    const a = m.get(k) ?? { qtd: 0, valor: 0, descricao: i.descricao };
+    a.qtd += i.qtd;
+    a.valor += i.valor;
+    m.set(k, a);
+  }
+  return m;
+}
 
 const REGRAS: Record<string, Regra[]> = {
   FATGOR: [
@@ -152,6 +179,110 @@ const REGRAS: Record<string, Regra[]> = {
         ? { nivel: "ok", titulo: `Adiantamento ${escopo} zerado`, detalhe }
         : { nivel: "alerta", titulo: `Saldo de adiantamento ${escopo}: ${brl(s.saldo)}`, detalhe };
     },
+
+    // XML da NF-e: autorização e chave
+    (c) => {
+      if (!c.texto("FGO_NUMFAT")) return null;
+      const n = c.nota();
+      if (!n) return null;
+      if ("pendente" in n) return n;
+      if ("falta" in n) return { nivel: "alerta", titulo: "XML da NF-e não encontrado", detalhe: n.falta };
+      const { nfe, chave } = n;
+      const prot = nfe.protocolo;
+      if (nfe.chave && nfe.chave !== chave)
+        return { nivel: "erro", titulo: "XML de outra nota", detalhe: `Chave no XML: ${nfe.chave} · NFE_ACESSO no log: ${chave}` };
+      if (!prot) return { nivel: "alerta", titulo: "XML sem protocolo de autorização", detalhe: "O XML gravado não tem o protNFe (só a nota assinada)." };
+      return prot.cStat === "100"
+        ? { nivel: "ok", titulo: `XML autorizado (cStat 100), protocolo ${prot.nProt}` }
+        : { nivel: "erro", titulo: `XML com situação ${prot.cStat}: ${prot.xMotivo}`, detalhe: "A nota autorizada tem cStat 100." };
+    },
+
+    // XML: valor da nota × valor faturado do pedido
+    (c) => {
+      const n = notaLida(c);
+      if (!n) return null;
+      const vNF = n.nfe.totais.vNF;
+      const [col, valor] = c.numero("FGO_VALFAT") !== null ? ["FGO_VALFAT", c.numero("FGO_VALFAT")!] : ["FGO_VLRCON", c.numero("FGO_VLRCON")];
+      if (valor === null) return null;
+      return iguais(vNF, valor)
+        ? { nivel: "ok", titulo: `Valor da nota no XML igual ao do pedido (${brl(vNF)})` }
+        : {
+            nivel: "alerta",
+            titulo: "Valor da nota no XML diferente do pedido",
+            detalhe: `XML (vNF): ${brl(vNF)} · Pedido (${col}): ${brl(valor)} · Diferença: ${brl(vNF - valor)}`,
+          };
+    },
+
+    // XML: itens da nota × itens do pedido
+    (c) => {
+      const n = notaLida(c);
+      const r = c.relacionado("FATDOR");
+      if (!n || !r || r.linhas.length === 0) return null;
+      const doXml = somarPorCodigo(n.nfe.itens.map((i) => ({ codigo: i.cProd, qtd: i.qCom, valor: i.vProd, descricao: i.xProd })));
+      const doPedido = somarPorCodigo(
+        r.linhas.map((i) => ({
+          codigo: c.valorEm(r, i, "FDO_CODITE") ?? "",
+          qtd: Number(c.valorEm(r, i, "FDO_QTDITE")) || 0,
+          valor: Number(c.valorEm(r, i, "FDO_TOTITE")) || 0,
+          descricao: c.valorEm(r, i, "FDO_DESCRI") ?? "",
+        })),
+      );
+      const diferencas: string[] = [];
+      for (const [k, p] of doPedido) {
+        const x = doXml.get(k);
+        if (!x) diferencas.push(`Item ${k} (${p.descricao || "sem descrição"}) não está no XML`);
+        else if (!iguais(x.qtd, p.qtd)) diferencas.push(`Item ${k}: quantidade ${qtd(x.qtd)} no XML, ${qtd(p.qtd)} no pedido`);
+        else if (!iguais(x.valor, p.valor)) diferencas.push(`Item ${k}: valor ${brl(x.valor)} no XML, ${brl(p.valor)} no pedido`);
+      }
+      for (const [k, x] of doXml) if (!doPedido.has(k)) diferencas.push(`Item ${k} (${x.descricao}) está no XML, mas não no pedido`);
+      if (diferencas.length === 0) return { nivel: "ok", titulo: `${n.nfe.itens.length} item(ns) do XML iguais aos do pedido (código, quantidade e valor)` };
+      return {
+        nivel: "alerta",
+        titulo: `Itens do XML diferentes do pedido (${diferencas.length})`,
+        detalhe: diferencas.slice(0, 6).join(" · ") + (diferencas.length > 6 ? ` · e mais ${diferencas.length - 6}` : ""),
+      };
+    },
+
+    // XML: destinatário × cliente e endereço de entrega do pedido
+    (c) => {
+      const n = notaLida(c);
+      if (!n) return null;
+      const dest = n.nfe.destinatario;
+      const cli = c.relacionado("CADCLI");
+      const doCli = (col: string) => (cli && cli.linhas.length ? c.valorEm(cli, cli.linhas[0], col) : null);
+      const conferidos: string[] = [];
+      const diferencas: string[] = [];
+      const conferir = (rotulo: string, xml: string, outro: string | null, origem: string) => {
+        const [a, b] = [digitos(xml), digitos(outro)];
+        if (!a || !b) return;
+        conferidos.push(rotulo);
+        if (a !== b) diferencas.push(`${rotulo}: ${xml} no XML, ${outro} em ${origem}`);
+      };
+      conferir("CPF/CNPJ", dest.doc, doCli("CLI_CGCCPF") ?? c.texto("FGO_CGCCPF"), doCli("CLI_CGCCPF") ? "CLI_CGCCPF" : "FGO_CGCCPF");
+      conferir("CEP do destinatário", dest.endereco?.CEP ?? "", doCli("CLI_C_E_P_"), "CLI_C_E_P_");
+      conferir("CEP de entrega", (n.nfe.entrega ?? dest.endereco)?.CEP ?? "", c.texto("FGO_CEPETR"), "FGO_CEPETR (entrega do pedido)");
+      if (conferidos.length === 0) return cli ? null : { pendente: "Destinatário do XML (CADCLI)" };
+      return diferencas.length === 0
+        ? { nivel: "ok", titulo: `Destinatário do XML confere (${conferidos.join(", ")})` }
+        : { nivel: "alerta", titulo: "Destinatário do XML diferente do cadastro/pedido", detalhe: diferencas.join(" · ") };
+    },
+
+    // frete: JSON do HUB × pedido × XML
+    (c) => {
+      const r = c.relacionado("HUBCIT_LOGPED");
+      if (!r || r.linhas.length === 0) return null;
+      const hub = Number(valorJson(c.valorEm(r, r.linhas[0], "LOG_JSON"), "totalFreightPrice"));
+      const pedido = c.numero("FGO_TOTFRE");
+      if (!Number.isFinite(hub) || pedido === null) return null;
+      const xml = notaLida(c)?.nfe.totais.vFrete;
+      const partes = [`HUB (totalFreightPrice): ${brl(hub)}`, `Pedido (FGO_TOTFRE): ${brl(pedido)}`, ...(xml === undefined ? [] : [`XML (vFrete): ${brl(xml)}`])];
+      if (iguais(hub, pedido) && (xml === undefined || iguais(xml, pedido))) return hub === 0 ? null : { nivel: "ok", titulo: `Frete igual no HUB e no pedido (${brl(hub)})` };
+      return {
+        nivel: "info",
+        titulo: "Frete do HUB diferente do pedido",
+        detalhe: `${partes.join(" · ")}. No marketplace o frete pago pelo cliente pode ficar fora da nota; confira se o pedido devia levá-lo.`,
+      };
+    },
   ],
 };
 
@@ -188,6 +319,28 @@ export function diagnosticar(aba: Aba, registro: number, abas: Aba[]): Diagnosti
       const j = r.dados.colunas.findIndex((c) => c.nome === col);
       return j < 0 ? null : chaveRelacao(r.dados.linhas[i][j]);
     },
+    nota: () => (notaCache === undefined ? (notaCache = buscarNota()) : notaCache),
+  };
+
+  // XML da NF-e: o log (LOGNFE) dá a chave e a XMLNFE, o XML (duas abas, lida uma vez só)
+  let notaCache: ReturnType<Contexto["nota"]> | undefined;
+  const buscarNota = (): ReturnType<Contexto["nota"]> => {
+    const log = ctx.relacionado("LOGNFE");
+    // sem o log, a regra da NF-e já pede a LOGNFE
+    if (!log) return null;
+    const chave = log.linhas.map((i) => ctx.valorEm(log, i, "NFE_ACESSO")).find((v) => v && v.length >= 44) ?? null;
+    if (!chave) return null;
+    const abasXml = abas.filter((a) => a.perfilId === "XMLNFE");
+    if (abasXml.length === 0) return { pendente: "XML da NF-e (XMLNFE)" };
+    for (const a of abasXml) {
+      const jc = a.dados.colunas.findIndex((col) => col.nome === "NFE_ACESSO");
+      const jx = a.dados.colunas.findIndex((col) => col.nome === "NFE_ARQXML");
+      const [i] = jc < 0 || jx < 0 ? [] : linhasLigadas(chave, a.dados.linhas, jc, []);
+      if (i === undefined) continue;
+      const nfe = lerNFe(a.dados.linhas[i][jx]);
+      return nfe ? { nfe, chave } : { falta: `O XML da chave ${chave} na XMLNFE não é um XML de NF-e válido.` };
+    }
+    return { falta: `Nenhuma linha da XMLNFE com a chave ${chave}.` };
   };
 
   const achados: Achado[] = [];

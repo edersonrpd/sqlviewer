@@ -135,6 +135,11 @@ marca os pedidos com problema. Verificações atuais:
 | Valor faturado | — | `FGO_VALFAT` ≠ `FGO_VLRCON` |
 | E-commerce sem NUMPOK | — | mensagem com "E-COMMERCE" e `FGO_NUMPOK` vazio |
 | Adiantamento do pedido | ADTCLI | saldo (créditos − débitos) dos lançamentos com `ADT_NUMDOC` = `FGO_NUMDOC` ≠ 0 |
+| XML da NF-e | LOGNFE, XMLNFE | XML não encontrado pela chave, de outra nota, sem protocolo ou com `cStat` ≠ 100 |
+| Valor da nota no XML | LOGNFE, XMLNFE | `vNF` ≠ `FGO_VALFAT` (ou `FGO_VLRCON`) |
+| Itens do XML | LOGNFE, XMLNFE, FATDOR | item faltando ou a mais, ou quantidade/valor diferente (código sem zeros à esquerda) |
+| Destinatário do XML | LOGNFE, XMLNFE, CADCLI | CPF/CNPJ ou CEP do XML ≠ cadastro do cliente, ou CEP de entrega ≠ `FGO_CEPETR` |
+| Frete (informativo) | HUBCIT_LOGPED | `totalFreightPrice` do HUB ≠ `FGO_TOTFRE` (ou `vFrete` do XML) |
 
 Sem a aba necessária, a verificação aparece como "Não verificado". As regras ficam em
 [`lib/diagnostico.ts`](lib/diagnostico.ts) (`REGRAS`, por id de perfil): cada regra é uma
