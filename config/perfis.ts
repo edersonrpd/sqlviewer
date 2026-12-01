@@ -87,6 +87,11 @@ export type IndicadorTela = CampoTela & {
   cor?: CorStatus;
   /** não exibe o indicador quando o valor está vazio/NULL */
   ocultarVazio?: boolean;
+  /**
+   * cor pelo texto de outra coluna (ex.: retorno da SEFAZ): a 1ª regra cujo trecho aparece
+   * no texto (sem diferenciar maiúsculas e acentos) vence; sem nenhuma, valem `cores`/`cor`
+   */
+  corPorTexto?: { coluna: string; regras: { contem: string; cor: CorStatus }[] };
 };
 
 /**
@@ -1482,6 +1487,19 @@ export const PERFIS: Perfil[] = [
         {
           coluna: "NFE_STATUS",
           rotulo: "Status",
+          // cor pelo retorno da SEFAZ (os códigos do NFE_STATUS variam; o texto do retorno não)
+          corPorTexto: {
+            coluna: "NFE_OBSERV",
+            regras: [
+              { contem: "cancel", cor: "amarelo" },
+              { contem: "denega", cor: "vermelho" },
+              { contem: "rejei", cor: "vermelho" },
+              { contem: "duplicidade", cor: "vermelho" },
+              { contem: "erro", cor: "vermelho" },
+              { contem: "autoriza", cor: "verde" },
+              { contem: "process", cor: "amarelo" },
+            ],
+          },
           detalhes: [
             { coluna: "NFE_DTAAUT", rotulo: "Autorizada em" },
             { coluna: "NFE_OBSERV", rotulo: "Retorno" },
@@ -1536,6 +1554,14 @@ export const PERFIS: Perfil[] = [
     chave: "NFE_ACESSO",
     rotulosInversos: { LOGNFE: "Log da NF-e" },
     visaoInicial: "json",
+    // na Tela: chave decodificada e o resumo da nota (lido do XML); o XML bruto fica recolhido no fim
+    tela: {
+      titulo: "XML da NF-e",
+      secoes: [
+        { titulo: "Chave de acesso", campos: [{ coluna: "NFE_ACESSO", rotulo: "Chave de acesso", formato: "chaveAcesso", largo: true }] },
+        { titulo: "XML", campos: [{ coluna: "NFE_ARQXML", rotulo: "XML gravado", largo: true }], recolhida: true, noFim: true },
+      ],
+    },
   },
   {
     id: "ADTCLI",

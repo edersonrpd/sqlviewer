@@ -151,7 +151,7 @@ describe("LOGNFE", () => {
     expect(campos.NFE_ACESSO.texto).toBe("3526 0160 3443 4800 0390 6500 2000 0674 7118 0952 4811");
     expect(campos.NFE_CODCLI.texto).toBe("02048893");
     expect(campos.NFE_DTAAUT.texto).toBe("02/01/2026 08:12:53");
-    expect(t.indicadores[0]).toMatchObject({ campo: { texto: "AT" }, cor: "azul" });
+    expect(t.indicadores[0]).toMatchObject({ campo: { texto: "AT" }, cor: "verde" });
     expect(t.indicadores[0].detalhes.map((d) => d.texto)).toEqual(["02/01/2026 08:12:53", "Autorizado o uso da NF-e"]);
   });
 
