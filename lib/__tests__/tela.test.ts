@@ -204,9 +204,11 @@ describe("LOGNFE do pedido: mesmo nº da nota em outra empresa/cliente", () => {
     expect(relacionadosDoRegistro(s.abas[1], 1, s.abas)).toMatchObject([{ quantidade: 0 }]);
   });
 
-  it("fica fora do JOIN do pedido, só em \"Ver também\"", async () => {
+  it("entra no JOIN do pedido (com o XML) e também em \"Ver também\"", async () => {
     const { sqlJoin } = await import("../join");
-    expect(sqlJoin(fat, 0, "FATGOR")).not.toContain("LOGNFE");
+    const join = sqlJoin(fat, 0, "FATGOR")!;
+    expect(join).toContain("LEFT JOIN LOGNFE");
+    expect(join).toContain("LEFT JOIN XMLNFE");
     const s = reducer(estadoInicial, { tipo: "criar", dados: fat });
     const p = relacoesPendentes(s.abas[0], 0, s.abas).find((x) => x.perfilDestino === "LOGNFE")!;
     expect(sqlRelacionado(p.tabela, p.colunaDestino, p.chave!, p.extras)).toBe(
