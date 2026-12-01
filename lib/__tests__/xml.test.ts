@@ -140,6 +140,25 @@ describe("JOIN do pedido com a NF-e", () => {
     expect(partesComRegistros(separarPorMarcadores(d)!).map((p) => p.tabela)).toEqual(["FATGOR"]);
   });
 
+  it("nome repetido com o apelido da tabela (t10.NFE_ACESSO, como o CitelSQL copia) não impede reconhecer a XMLNFE", () => {
+    const k = "33261162646687000194550010000128661913832391";
+    const d = parsearConsulta(
+      [
+        '">>FATDOR","FDO_SEQGER","t1.AUTOINCREM","FDO_CODITE",">>LOGNFE","NFE_NUMDOC","NFE_ACESSO","NFE_STATUS",">>XMLNFE","t10.NFE_ACESSO","NFE_ARQXML"',
+        `"","001","002","22160","","000000012866","${k}","AT","","${k}","<a>1</a>"`,
+      ].join("\n"),
+    );
+    const partes = partesComRegistros(separarPorMarcadores(d)!);
+    const s = reducer(estadoInicial, { tipo: "criarVarias", dados: partes.map((p) => p.dados) });
+    expect(s.abas.map((a) => [a.nome, a.perfilId])).toEqual([
+      ["FATDOR", "FATDOR"],
+      ["LOGNFE", "LOGNFE"],
+      ["XMLNFE", "XMLNFE"],
+    ]);
+    expect(s.abas[0].dados.colunas.map((c) => c.nome)).toEqual(["FDO_SEQGER", "AUTOINCREM", "FDO_CODITE"]);
+    expect(s.abas[2].dados.colunas.map((c) => c.original)).toEqual(["NFE_ACESSO", "NFE_ARQXML"]);
+  });
+
   it("pedido com nota abre a LOGNFE e o XML", () => {
     const k = "35261205914556000107550010000195321923549114";
     const d = parsearConsulta([cab.join("\t"), linha(["", "000001000001", "000000019532", "", "000000019532", k, "AT", "", k, "<a>1</a>"])].join("\n"));
