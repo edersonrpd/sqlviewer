@@ -190,6 +190,11 @@ export type Perfil = {
   colunaNome?: string;
   /** coluna que identifica um único registro, usada no WHERE do JOIN sugerido (padrão: colunaTitulo) */
   chave?: string;
+  /**
+   * demais colunas que, junto com a chave, identificam o registro no WHERE do JOIN
+   * (ex.: o nº da NF-e se repete entre empresas e clientes)
+   */
+  chaveExtras?: string[];
   /** coluna-chave destacada em todas as visões (ex.: NUMPOK do pedido) */
   destaque?: { coluna: string; rotulo: string };
   graficoSugerido?: { modo: "contagem" | "soma"; categoria: string; valor?: string };
@@ -1478,6 +1483,8 @@ export const PERFIS: Perfil[] = [
     ],
     colunasFixas: ["NFE_NUMDOC"],
     colunaTitulo: "NFE_NUMDOC",
+    // o mesmo nº de nota existe em outra empresa/cliente/série: o JOIN filtra por todos
+    chaveExtras: ["NFE_CODEMP", "NFE_CODCLI", "NFE_SERIE_"],
     graficoSugerido: { modo: "contagem", categoria: "NFE_STATUS" },
     rotulosInversos: { FATGOR: "Pedido (cabeçalho)" },
     // XML autorizado da nota, pela chave de acesso (visão JSON/XML com as colunas do log marcadas)
@@ -1743,6 +1750,7 @@ export const PERFIS: Perfil[] = [
     colunasFixas: ["GMT_CODITE"],
     colunaTitulo: "GMT_CODITE",
     chave: "GMT_CODITE",
+    chaveExtras: ["GMT_CODEMP"],
     rotulosInversos: { CADITE: "Cadastro do KIT", FATDOR: "Pedidos com o KIT" },
     tela: TELA_GERMAT,
     relacoes: [
@@ -1804,6 +1812,7 @@ export const PERFIS: Perfil[] = [
     colunasFixas: ["ITE_CODITE", "ITE_CODEMP"],
     colunaTitulo: "ITE_CODITE",
     chave: "ITE_CODITE",
+    chaveExtras: ["ITE_CODEMP"],
     // o cadastro do item vem pelo inverso da relação CADITE → ITEGER
     rotulosInversos: { CADITE: "Cadastro do item", GERMAT: "Estrutura (KIT)", DETMAT: "Usado em estruturas" },
     tela: TELA_ITEGER,

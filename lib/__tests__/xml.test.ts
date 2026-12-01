@@ -167,3 +167,11 @@ describe("JOIN do pedido com a NF-e", () => {
     expect(partes[2].dados.colunas.map((c) => c.nome)).toEqual(["NFE_ACESSO", "NFE_ARQXML"]);
   });
 });
+
+describe("JOIN a partir de um registro da LOGNFE", () => {
+  it("filtra também por empresa, cliente e série (o nº da nota se repete)", async () => {
+    const { sqlJoin } = await import("../join");
+    const d = parsearConsulta(fixture("exemplo-lognfe-19532.txt"));
+    expect(sqlJoin(d, 0, "LOGNFE")!.endsWith(" WHERE t0.NFE_NUMDOC = '000000019532' AND t0.NFE_CODEMP = '003' AND t0.NFE_CODCLI = '00217599' AND t0.NFE_SERIE_ = '1';")).toBe(true);
+  });
+});
