@@ -946,7 +946,7 @@ function BlocoPendentes({
   const copiar = async (sql: string, msg: string) => setAviso((await copiarTexto(sql)) ? msg : "Não foi possível copiar");
 
   const todosCadastros = sqlCadastros(cadastros);
-  const item = (chave: string, rotulo: string, sql: string | null, motivo?: React.ReactNode, dica?: string) => (
+  const item = (chave: string, rotulo: string, sql: string | null, motivo?: React.ReactNode, dica?: string, alerta?: React.ReactNode) => (
     <li key={chave} className="rounded-lg border border-zinc-200 bg-white/70 px-2.5 py-2 dark:border-zinc-800 dark:bg-white/[0.03]">
       <div className="flex items-center justify-between gap-2">
         <span className="truncate text-[13px] font-medium" title={dica}>
@@ -963,6 +963,7 @@ function BlocoPendentes({
       ) : (
         <p className="mt-1 text-[11px] text-zinc-500">{motivo}</p>
       )}
+      {alerta && <p className="mt-1 rounded bg-amber-50 px-1.5 py-1 text-[11px] text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">{alerta}</p>}
     </li>
   );
 
@@ -988,7 +989,14 @@ function BlocoPendentes({
                     Sem consulta: <span className="font-mono">{p.colunaOrigem}</span> está vazio neste registro
                   </>,
                 )
-              : item(`${p.perfilDestino}-${p.colunaOrigem}`, p.rotulo, sqlRelacionado(p.tabela, p.colunaDestino, p.chave, p.extras)),
+              : item(
+                  `${p.perfilDestino}-${p.colunaOrigem}`,
+                  p.rotulo,
+                  sqlRelacionado(p.tabela, p.colunaDestino, p.chave, p.extras),
+                  undefined,
+                  undefined,
+                  p.banco && <AvisoOutroBanco banco={p.banco} />,
+                ),
           )}
         </ul>
       )}
@@ -1000,6 +1008,11 @@ function BlocoPendentes({
           <button className="w-full text-center text-xs text-violet-700 hover:underline dark:text-violet-300" onClick={() => setVerJoin(!verJoin)}>
             {verJoin ? "Ocultar SQL do JOIN" : "Ver SQL do JOIN"}
           </button>
+          {pendentes.some((p) => p.banco) && (
+            <p className="text-center text-[11px] text-zinc-500">
+              O JOIN não traz {[...new Set(pendentes.filter((p) => p.banco).map((p) => p.rotulo))].join(", ")}: fica em outro banco, consulte à parte.
+            </p>
+          )}
           {verJoin && <CodigoSql sql={join} className="max-h-72 overflow-auto rounded-lg bg-zinc-100 p-2 text-[11px] dark:bg-zinc-950" />}
         </div>
       )}
@@ -1115,5 +1128,16 @@ export function ListaRegistros({
         </div>
       </div>
     </aside>
+  );
+}
+
+/** Aviso de tabela em outro banco/servidor (ex.: HUB × ERP): SELECT separado, nunca JOIN. */
+export function AvisoOutroBanco({ banco }: { banco: string }) {
+  return (
+    <>
+      <strong>Outro banco ({banco === "ERP" ? "ERP / Autcom" : banco}):</strong> rode este SELECT conectado ao banco {banco === "ERP" ? "do Autcom" : `do ${banco}`}{" "}
+      e cole o resultado aqui para complementar a consulta. Por ficar em outro servidor, não entra no JOIN.
+      {banco === "HUB" ? " No HUB o pedido fica sem o prefixo do marketplace (MLB_, AMZ_, MGL_, SHP_…)." : " No Autcom o pedido fica com o prefixo do marketplace (MLB_, AMZ_, MGL_, SHP_…)."}
+    </>
   );
 }

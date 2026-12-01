@@ -24,6 +24,8 @@ export type LigacaoColunas = {
   /** pares origem = destino (a chave composta tem mais de um) */
   pares: { origem: string; destino: string }[];
   tipo: "relacao" | "cadastro";
+  /** número do marketplace com prefixo de um lado (ERP) e sem do outro (HUB) */
+  chaveMarketplace?: boolean;
 };
 
 export type ArestaMapa = { de: string; para: string; ligacoes: LigacaoColunas[] };
@@ -62,6 +64,7 @@ export function montarMapa(perfis: Perfil[] = PERFIS, opcoes: { cadastros?: bool
         rotulo: r.rotulo,
         tipo: "relacao",
         pares: [{ origem: r.colunaOrigem, destino: r.colunaDestino }, ...(r.extras ?? [])],
+        ...(r.chaveMarketplace ? { chaveMarketplace: true } : {}),
       });
     }
   }
@@ -181,5 +184,8 @@ export function montarMapa(perfis: Perfil[] = PERFIS, opcoes: { cadastros?: bool
 
 /** Condição do JOIN de uma ligação, com os nomes das tabelas (ex.: FATGOR.AUTOINCREM = FATDOR.FDO_SEQGER). */
 export function condicaoJoin(de: NoMapa, para: NoMapa, l: LigacaoColunas): string {
-  return l.pares.map((p) => `${de.tabela}.${p.origem} = ${para.tabela}.${p.destino}`).join(" AND ");
+  const cond = l.pares.map((p) => `${de.tabela}.${p.origem} = ${para.tabela}.${p.destino}`).join(" AND ");
+  // bancos diferentes: não é um JOIN de verdade, é a mesma chave consultada em cada banco
+  const bancos = de.banco !== para.banco ? ` (bancos diferentes: ${de.banco ?? "ERP"} × ${para.banco ?? "ERP"}, consulta separada, sem JOIN)` : "";
+  return l.chaveMarketplace ? `${cond} sem o prefixo do marketplace (MLB_, AMZ_, MGL_, SHP_…)${bancos}` : `${cond}${bancos}`;
 }

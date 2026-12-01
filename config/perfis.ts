@@ -152,6 +152,11 @@ export type Relacao = {
   vazioNormal?: string;
   /** o mesmo, no sentido inverso (a outra tabela olhando para esta) */
   inversoVazioNormal?: string;
+  /**
+   * a chave é o número do pedido no marketplace, com o prefixo no ERP (MLB_SHML…, AMZ_…,
+   * MGL_…, SHP_…) e sem ele no HUB (SHML…): o valor é convertido para o formato do destino
+   */
+  chaveMarketplace?: boolean;
 };
 
 /**
@@ -1258,6 +1263,8 @@ export const PERFIS: Perfil[] = [
         dica: "O frete cobrado pelo marketplace deveria ser o mesmo em todas as tabelas; a que diverge não recebeu o valor do HUB.",
       },
     ],
+    // o pedido do HUBCitel (outro banco) aparece no "Ver também" do pedido
+    rotulosInversos: { HUB_PEDIDOS: "Pedido no HUBCitel" },
     relacoes: [
       { perfil: "FATDOR", colunaOrigem: "AUTOINCREM", colunaDestino: "FDO_SEQGER", rotulo: "Itens do pedido" },
       { perfil: "EXTGOR", colunaOrigem: "AUTOINCREM", colunaDestino: "FGO_SEQFGO", rotulo: "Extensão do pedido" },
@@ -1845,6 +1852,18 @@ export const PERFIS: Perfil[] = [
     chave: "order_id",
     graficoSugerido: { modo: "contagem", categoria: "status" },
     relacoes: [
+      // pedido integrado no Autcom: FGO_NUMPOK = order_id com o prefixo do marketplace.
+      // O HUB fica em outro servidor/banco: nunca entra em JOIN, só SELECT separado (Ver também)
+      {
+        perfil: "FATGOR",
+        colunaOrigem: "order_id",
+        colunaDestino: "FGO_NUMPOK",
+        rotulo: "Pedido no Autcom (ERP)",
+        chaveMarketplace: true,
+        foraDoJoin: true,
+        inversoForaDoJoin: true,
+        vazioNormal: "Pedido ainda não integrado no Autcom (ou a aba da FATGOR é de outro pedido)",
+      },
       // o mesmo order_id pode existir em mais de um domínio (cliente) do HUB
       {
         perfil: "HUB_ITENS_PEDIDOS",

@@ -1,6 +1,6 @@
 import type { Aba } from "./estado";
 import type { ResultadoParse } from "./tipos";
-import { buscarPerfil, chaveRelacao, ligacoesDoPerfil, linhasLigadas, type ChaveExtra } from "./perfis";
+import { buscarPerfil, chaveParaDestino, chaveRelacao, ligacoesDoPerfil, linhasLigadas, outroBanco, type ChaveExtra } from "./perfis";
 
 /** Extras de um Relacionado no formato de `linhasLigadas`. */
 export function extrasLigacao(extras: Relacionado["extras"]): ChaveExtra[] {
@@ -37,7 +37,8 @@ export function relacionadosDoRegistro(aba: Aba, registro: number, abas: Aba[]):
     for (const destino of destinos) {
       const jDestino = destino.dados.colunas.findIndex((c) => c.nome === lig.colunaDestino);
       if (jDestino < 0) continue;
-      const valor = aba.dados.linhas[registro]?.[jOrigem] ?? null;
+      // ERP × HUB: o número do marketplace vai com ou sem prefixo, conforme o destino
+      const valor = chaveParaDestino(chaveRelacao(aba.dados.linhas[registro]?.[jOrigem] ?? null), lig);
       // partes da chave composta presentes nos dois resultados (as ausentes não restringem)
       const extras = lig.extras.flatMap((e) => {
         const jo = aba.dados.colunas.findIndex((c) => c.nome === e.origem);
@@ -72,6 +73,8 @@ export type RelacaoPendente = {
   chave: string | null;
   /** demais colunas da chave composta (nome no destino) com o valor deste registro */
   extras: { coluna: string; chave: string | null }[];
+  /** a tabela fica em outro banco (ex.: "HUB"): o SQL roda lá, nunca em JOIN com esta */
+  banco?: string;
 };
 
 /** Relações declaradas no perfil cuja aba ainda não foi aberta (para sugerir a consulta). */
@@ -82,9 +85,11 @@ export function relacoesPendentes(aba: Aba, registro: number, abas: Aba[]): Rela
     if (abas.some((a) => a.id !== aba.id && a.perfilId === lig.perfilDestino)) continue;
     const j = aba.dados.colunas.findIndex((c) => c.nome === lig.colunaOrigem);
     if (j < 0) continue;
-    const chave = chaveRelacao(aba.dados.linhas[registro]?.[j] ?? null);
+    const chave = chaveParaDestino(chaveRelacao(aba.dados.linhas[registro]?.[j] ?? null), lig);
     const destino = buscarPerfil(lig.perfilDestino);
+    const banco = outroBanco(aba.perfilId, lig.perfilDestino);
     res.push({
+      ...(banco ? { banco } : {}),
       rotulo: lig.rotulo,
       perfilDestino: lig.perfilDestino,
       tabela: destino?.tabela ?? lig.perfilDestino,
