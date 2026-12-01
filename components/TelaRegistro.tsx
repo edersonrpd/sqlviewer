@@ -4,9 +4,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import type { CorStatus } from "@/config/perfis";
 import { colunaDestaque } from "@/lib/destaque";
-import { diagnosticar, nivelGeral, temDiagnostico } from "@/lib/diagnostico";
+import { csvDoLote, diagnosticar, diagnosticarLote, nivelGeral, temDiagnostico, textoDoLote, type NivelAchado } from "@/lib/diagnostico";
 import { colunasExibidas, type Aba, type Acao } from "@/lib/estado";
-import { chavesDoSelect } from "@/lib/exportar";
+import { chavesDoSelect, nomeArquivo } from "@/lib/exportar";
 import { formatarNumero } from "@/lib/formatacao";
 import { buscarPerfil, linhasLigadas } from "@/lib/perfis";
 import { resumoParaChamado } from "@/lib/resumoChamado";
@@ -42,7 +42,7 @@ import { CodigoSql, SqlEmLinha } from "./CodigoSql";
 import { SeloMarketplace } from "./SeloMarketplace";
 import { ESTILO_NIVEL, PainelDiagnostico } from "./PainelDiagnostico";
 import { BotaoCopiarChamado } from "./Saidas";
-import { copiarTexto, useAviso } from "./util";
+import { baixarArquivo, copiarTexto, useAviso } from "./util";
 
 type Props = {
   aba: Aba;
@@ -322,6 +322,9 @@ export function TelaRegistro({ aba, abas, indices, atualizar, dispatch }: Props)
                 </label>
               </div>
             </section>
+            {diagnostico && indices.length > 1 && (
+              <PainelLote aba={aba} abas={abas} indices={indices} atual={registro} onIr={(i) => atualizar({ registroTela: i })} avisar={setAviso} />
+            )}
             {(pendentes.length > 0 || cadastros.length > 0) && (
               <BlocoPendentes pendentes={pendentes} cadastros={cadastros} join={join} onColar={() => dispatch({ tipo: "ativar", id: null })} />
             )}
@@ -335,6 +338,93 @@ export function TelaRegistro({ aba, abas, indices, atualizar, dispatch }: Props)
         </div>
       )}
     </div>
+  );
+}
+
+const COR_NIVEL: Record<NivelAchado | "nenhum", string> = {
+  erro: "bg-red-500",
+  alerta: "bg-amber-500",
+  info: "bg-sky-500",
+  ok: "bg-emerald-500",
+  nenhum: "bg-zinc-300 dark:bg-zinc-600",
+};
+
+/**
+ * Diagnóstico de todos os registros (filtrados) de uma vez: contagem, lista dos que
+ * têm problema (clique abre o registro) e saída para o chamado (texto) ou planilha (CSV).
+ * Calculado só ao abrir, porque roda as regras para cada registro.
+ */
+function PainelLote({
+  aba,
+  abas,
+  indices,
+  atual,
+  onIr,
+  avisar,
+}: {
+  aba: Aba;
+  abas: Aba[];
+  indices: number[];
+  atual: number;
+  onIr: (i: number) => void;
+  avisar: (t: string) => void;
+}) {
+  const [aberto, setAberto] = useState(false);
+  const lote = useMemo(() => (aberto ? diagnosticarLote(aba, abas, indices) : null), [aberto, aba, abas, indices]);
+  const rotulo = buscarPerfil(aba.perfilId)?.tela?.titulo ?? "Registro";
+  const comProblema = lote?.filter((l) => l.problemas.length > 0) ?? [];
+  const erros = comProblema.filter((l) => l.nivel === "erro").length;
+  return (
+    <section className="painel p-4" aria-label="Diagnóstico de todos">
+      <button
+        className="flex w-full items-center gap-1 text-left text-sm font-semibold"
+        onClick={() => setAberto(!aberto)}
+        aria-expanded={aberto}
+        title="Roda o diagnóstico em todos os registros filtrados"
+      >
+        <IconeSeta className={`h-3.5 w-3.5 transition ${aberto ? "" : "-rotate-90"}`} /> Diagnóstico de todos ({indices.length})
+      </button>
+      {lote && (
+        <div className="mt-2 space-y-2">
+          <p className="text-xs text-zinc-600 dark:text-zinc-400">
+            {comProblema.length === 0 ? "Nenhum com erro ou alerta." : `${comProblema.length} com problema (${erros} com erro) · ${lote.length - comProblema.length} sem problema`}
+          </p>
+          <div className="flex gap-1.5">
+            <button
+              className="btn flex-1 justify-center"
+              onClick={async () => avisar((await copiarTexto(textoDoLote(lote, rotulo))) ? "Diagnóstico de todos copiado" : "Não foi possível copiar")}
+            >
+              <IconeCopiar className="h-3.5 w-3.5" /> Copiar
+            </button>
+            <button
+              className="btn flex-1 justify-center"
+              onClick={() => baixarArquivo(csvDoLote(lote, rotulo), nomeArquivo(`diagnostico-${aba.nome}`, "csv"), "text/csv;charset=utf-8")}
+            >
+              Baixar CSV
+            </button>
+          </div>
+          {comProblema.length > 0 && (
+            <ul className="max-h-72 space-y-1 overflow-y-auto">
+              {comProblema.map((l) => (
+                <li key={l.registro}>
+                  <button
+                    className={`flex w-full items-start gap-2 rounded-md px-2 py-1 text-left text-xs hover:bg-zinc-100 dark:hover:bg-white/5 ${l.registro === atual ? "bg-blue-100/70 dark:bg-blue-500/15" : ""}`}
+                    onClick={() => onIr(l.registro)}
+                    title={l.problemas.map((p) => p.titulo).join("\n")}
+                  >
+                    <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${COR_NIVEL[l.nivel ?? "nenhum"]}`} />
+                    <span className="min-w-0">
+                      <span className="block font-mono font-semibold">{l.titulo}</span>
+                      <span className="block truncate text-zinc-500">{l.problemas.map((p) => p.titulo).join(" · ")}</span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </section>
   );
 }
 

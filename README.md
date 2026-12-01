@@ -55,6 +55,7 @@ e funciona **sem internet**: colar, tabela, Tela, gráficos, comparar e exportar
 - **CSV**: textos que o Excel executaria como fórmula (começando com `=`, `+`, `-`, `@`)
   saem com um apóstrofo na frente. Números negativos não mudam.
 - **Sessão**: o arquivo `.json` é conferido ao abrir; o que não bater com os dados volta ao padrão.
+  As edições feitas no XML (visão JSON/XML) vão junto e só voltam se a célula original for a mesma.
 
 ## CI
 
@@ -140,6 +141,11 @@ marca os pedidos com problema. Verificações atuais:
 | Itens do XML | LOGNFE, XMLNFE, FATDOR | item faltando ou a mais, ou quantidade/valor diferente (código sem zeros à esquerda) |
 | Destinatário do XML | LOGNFE, XMLNFE, CADCLI | CPF/CNPJ ou CEP do XML ≠ cadastro do cliente, ou CEP de entrega ≠ `FGO_CEPETR` |
 | Frete (informativo) | HUBCIT_LOGPED | `totalFreightPrice` do HUB ≠ `FGO_TOTFRE` (ou `vFrete` do XML) |
+
+Com vários pedidos colados, o painel **Diagnóstico de todos** (na coluna de ações da Tela)
+roda as verificações em todos os registros filtrados: lista os que têm erro ou alerta (clique
+abre o pedido), **Copiar** gera um texto para o chamado e **Baixar CSV** uma planilha com um
+problema por linha.
 
 Sem a aba necessária, a verificação aparece como "Não verificado". As regras ficam em
 [`lib/diagnostico.ts`](lib/diagnostico.ts) (`REGRAS`, por id de perfil): cada regra é uma

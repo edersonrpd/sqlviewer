@@ -19,7 +19,7 @@ export function neutralizarFormula(v: string): string {
   return /^[=+\-@\t\r]/.test(v) && !/^[+-]?\d+([.,]\d+)?$/.test(v) ? `'${v}` : v;
 }
 
-function campoCSV(bruto: string): string {
+export function campoCSV(bruto: string): string {
   const v = neutralizarFormula(bruto);
   return /[;"\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
 }

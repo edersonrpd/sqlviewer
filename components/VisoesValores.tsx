@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import type { Aba, Acao } from "@/lib/estado";
 import { formatarNumero, formatarValor } from "@/lib/formatacao";
 import { buscarNoJson, correspondencias, fontesJson, indiceDeValores, juntarCaminho, lerJson, type Correspondencia } from "@/lib/jsonVisao";
+import { descartarEdicaoXml, edicaoXml, guardarEdicaoXml } from "@/lib/edicoesXml";
 import { updateDeValor } from "@/lib/update";
 import { editarXml, indentarXml, lerXmlEditavel, pareceXml, type PosicaoXml } from "@/lib/xml";
 import { montarConciliacoes, valoresRepetidos, type ConciliacaoMontada, type LadoConciliacao } from "@/lib/valores";
@@ -256,13 +257,6 @@ function valorNoCaminho(dado: unknown, caminho: string): unknown {
   return atual;
 }
 
-/**
- * XMLs editados na visão (por fonte), guardados fora do componente para não se perderem
- * ao trocar de visão ou de registro. Os dados da aba não mudam: o XML editado sai pelo
- * "Copiar XML" e pelo "Copiar UPDATE".
- */
-const EDICOES = new Map<string, { original: string; texto: string; alterados: Set<string> }>();
-
 function ConteudoJson({ aba, abas, registro, avisar }: { aba: Aba; abas: Aba[]; registro: number; avisar: (t: string) => void }) {
   const fontes = useMemo(() => fontesJson(aba, registro, abas), [aba, registro, abas]);
   const indice = useMemo(() => indiceDeValores(aba, registro, abas), [aba, registro, abas]);
@@ -272,7 +266,8 @@ function ConteudoJson({ aba, abas, registro, avisar }: { aba: Aba; abas: Aba[]; 
   const xml = fonte?.formato === "xml";
   // XML editado (quando há edições desta mesma célula) e onde fica cada valor editável
   const [, setVersao] = useState(0);
-  const edicao = fonte && EDICOES.get(fonte.id)?.original === fonte.texto ? EDICOES.get(fonte.id)! : null;
+  // guardadas fora do componente (lib/edicoesXml): sobrevivem à troca de visão e vão na sessão
+  const edicao = fonte ? edicaoXml(fonte.id, fonte.texto) : null;
   const textoAtual = edicao?.texto ?? fonte?.texto ?? "";
   const leitura = useMemo(() => (xml ? lerXmlEditavel(textoAtual) : undefined), [xml, textoAtual]);
   const dado = leitura?.dado ?? fonte?.dado;
@@ -288,12 +283,12 @@ function ConteudoJson({ aba, abas, registro, avisar }: { aba: Aba; abas: Aba[]; 
     if (texto === textoAtual) return;
     const alterados = new Set(edicao?.alterados ?? []);
     alterados.add(caminho);
-    EDICOES.set(fonte.id, { original: fonte.texto, texto, alterados });
+    guardarEdicaoXml(fonte.id, { original: fonte.texto, texto, alterados });
     setVersao((v) => v + 1);
   };
   const desfazer = () => {
     if (!fonte) return;
-    EDICOES.delete(fonte.id);
+    descartarEdicaoXml(fonte.id);
     setVersao((v) => v + 1);
   };
   const copiarUpdate = () => {
@@ -396,7 +391,7 @@ function ConteudoJson({ aba, abas, registro, avisar }: { aba: Aba; abas: Aba[]; 
           {edicao && (
             <div className="flex flex-wrap items-center gap-2 border-b border-amber-200 bg-amber-50 px-3.5 py-2 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
               <span className="font-semibold">{edicao.alterados.size} valor(es) editado(s)</span>
-              <span>Só aqui na visão: os dados colados não mudam. Ao editar a nota, a assinatura digital do XML deixa de valer.</span>
+              <span>Os dados colados não mudam; as edições vão junto ao salvar a sessão. Ao editar a nota, a assinatura digital do XML deixa de valer.</span>
               <span className="ml-auto flex flex-wrap gap-1.5">
                 <button className="btn" onClick={() => copiar(textoAtual, "XML editado copiado (como no banco)")}>
                   <IconeCopiar className="h-3.5 w-3.5" /> Copiar XML editado

@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import { estadoInicial, reducer, type Acao } from "@/lib/estado";
+import { aplicarEdicoes } from "@/lib/edicoesXml";
+import { estadoInicial, idsDaSessao, reducer, type Acao } from "@/lib/estado";
 import { partesComRegistros, separarPorMarcadores } from "@/lib/join";
 import { parsearConsulta } from "@/lib/parser";
 import { lerSessao, nomeArquivoEscolhido, nomeArquivoSessao, serializarSessao } from "@/lib/sessao";
@@ -331,8 +332,10 @@ function BotoesSessao({ estado, dispatch }: { estado: typeof estadoInicial; disp
   const abrir = async (f: File) => {
     try {
       const s = lerSessao(await f.text());
+      // as edições do XML vão para os ids que as abas vão receber
+      aplicarEdicoes(s.edicoesXml, idsDaSessao(estado, s.abas.length));
       dispatch({ tipo: "abrirSessao", abas: s.abas, ativa: s.ativa });
-      setAviso(`${s.abas.length} aba(s) aberta(s) de ${f.name}`);
+      setAviso(`${s.abas.length} aba(s) aberta(s) de ${f.name}${s.edicoesXml.length ? `, com ${s.edicoesXml.length} XML(s) editado(s)` : ""}`);
     } catch (e) {
       setAviso(e instanceof Error ? e.message : "Não foi possível abrir a sessão.");
     }

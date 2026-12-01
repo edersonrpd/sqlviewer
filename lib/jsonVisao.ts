@@ -2,6 +2,7 @@ import type { Aba } from "./estado";
 import { linhasDoRelacionado } from "./fluxo";
 import { relacionadosDoRegistro } from "./relacionados";
 import type { Valor } from "./tipos";
+import { idCelula } from "./edicoesXml";
 import { juntarCaminho, lerXml, pareceXml } from "./xml";
 
 export { juntarCaminho };
@@ -55,7 +56,7 @@ export function fontesJson(aba: Aba, registro: number, abas: Aba[]): FonteJson[]
       const xml = json === undefined ? lerXml(v) : undefined;
       if (json === undefined && xml === undefined) return;
       res.push({
-        id: `${a.id}:${i}:${j}`,
+        id: idCelula(a.id, i, j),
         rotulo: `${a.nome}.${c.nome}${sufixo}`,
         aba: a.nome,
         abaId: a.id,
