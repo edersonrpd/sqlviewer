@@ -4,6 +4,7 @@ import { resumirLog } from "./logs";
 import { campoCSV } from "./exportar";
 import { buscarPerfil, chaveRelacao, linhasLigadas } from "./perfis";
 import { extrasLigacao, relacionadosDoRegistro } from "./relacionados";
+import { decodificarChave } from "./chaveAcesso";
 import { codigoNormalizado, digitos, lerNFe, type NFe } from "./nfe";
 import { calcularSaldo, valorJson } from "./tela";
 import type { ResultadoParse } from "./tipos";
@@ -42,6 +43,13 @@ export type Contexto = {
    * não há nota no log; `pendente` quando falta abrir a aba; `falta` quando o XML não veio.
    */
   nota: () => { nfe: NFe; chave: string } | { pendente: string } | { falta: string } | null;
+  /**
+   * Linhas de uma aba aberta do perfil com `coluna` = valor (sem precisar de relação direta,
+   * ex.: componentes do KIT na DETMAT pelo AUTOINCREM da GERMAT); null se a aba não está aberta.
+   */
+  linhasEm: (perfil: string, coluna: string, valor: string | null) => Relacao | null;
+  /** hora de referência (para "há quanto tempo"); a Tela usa a hora atual */
+  agora: Date;
 };
 
 type Resultado = Achado | Achado[] | { pendente: string } | null;
@@ -287,11 +295,260 @@ const REGRAS: Record<string, Regra[]> = {
   ],
 };
 
+
+/* ---------------------------------------------------- apoio às regras */
+
+const semAcento = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/** "2026-12-01 13:11:01" (ou "01/12/2026 13:11:01") como Date local; null se não for data/hora. */
+function dataDoBanco(v: string | null): Date | null {
+  if (!v) return null;
+  let m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?/.exec(v);
+  if (m) return new Date(+m[1], +m[2] - 1, +m[3], +(m[4] ?? 0), +(m[5] ?? 0), +(m[6] ?? 0));
+  m = /^(\d{2})\/(\d{2})\/(\d{4})(?: (\d{2}):(\d{2})(?::(\d{2}))?)?/.exec(v);
+  if (m) return new Date(+m[3], +m[2] - 1, +m[1], +(m[4] ?? 0), +(m[5] ?? 0), +(m[6] ?? 0));
+  return null;
+}
+
+/** Tempo decorrido legível ("40 min", "5 h", "3 dias"). */
+function decorrido(de: Date, ate: Date): { horas: number; texto: string } {
+  const min = Math.max(0, Math.round((ate.getTime() - de.getTime()) / 60000));
+  const horas = min / 60;
+  const texto = min < 60 ? `${min} min` : horas < 48 ? `${Math.floor(horas)} h` : `${Math.floor(horas / 24)} dias`;
+  return { horas, texto };
+}
+
+/** Dígito verificador de GTIN/EAN (8, 12, 13 ou 14 dígitos). */
+export function gtinValido(codigo: string): boolean {
+  if (!/^(\d{8}|\d{12,14})$/.test(codigo)) return false;
+  const d = codigo.split("").map(Number);
+  const dv = d.pop()!;
+  const soma = d.reverse().reduce((s, n, i) => s + n * (i % 2 === 0 ? 3 : 1), 0);
+  return (10 - (soma % 10)) % 10 === dv;
+}
+
+/** Orientação para os motivos de rejeição mais comuns (pelo texto do retorno da SEFAZ). */
+const DICAS_REJEICAO: [RegExp, string][] = [
+  [/duplicidade/, "A SEFAZ já tem uma nota com este número e série: consulte a chave na SEFAZ antes de retransmitir (pode já estar autorizada)."],
+  [/certificado/, "Problema com o certificado digital da empresa (vencido ou não instalado)."],
+  [/\bie\b|inscricao estadual/, "Confira a inscrição estadual do destinatário no cadastro do cliente."],
+  [/\bncm\b/, "Confira o NCM do item no cadastro (CADITE, ITE_CLAIPI)."],
+  [/\bcfop\b/, "Confira o CFOP da operação (natureza e UF de destino)."],
+  [/\bcep\b|municipio|endereco/, "Confira o endereço/CEP/município do destinatário."],
+  [/data de emissao|atrasad|posterior/, "Data/hora de emissão fora do prazo aceito pela SEFAZ."],
+  [/total|valor|soma/, "Totais da nota não conferem com a soma dos itens/impostos."],
+];
+
+const ESTADO_NFE: [RegExp, "autorizada" | "cancelada" | "rejeitada" | "processando"][] = [
+  [/cancel/, "cancelada"],
+  [/denega|rejei|duplicidade|erro|falha/, "rejeitada"],
+  [/autoriza/, "autorizada"],
+  [/process|lote|aguard/, "processando"],
+];
+
+function estadoDoRetorno(retorno: string | null): (typeof ESTADO_NFE)[number][1] | null {
+  const t = semAcento(retorno ?? "");
+  return t ? (ESTADO_NFE.find(([re]) => re.test(t))?.[1] ?? null) : null;
+}
+
+/* --------------------------------------------- regras de outras tabelas */
+
+const REGRAS_LOGNFE: Regra[] = [
+  // situação pelo retorno da SEFAZ
+  (c) => {
+    const retorno = c.texto("NFE_OBSERV");
+    const dta = c.texto("NFE_DTAAUT");
+    const estado = estadoDoRetorno(retorno) ?? (dta ? "autorizada" : null);
+    if (estado === "autorizada") return { nivel: "ok", titulo: `NF-e autorizada${dta ? ` em ${formatarData(dta)} ${dta.slice(11)}`.trimEnd() : ""}` };
+    if (estado === "cancelada") return { nivel: "alerta", titulo: "NF-e cancelada", detalhe: retorno ?? undefined };
+    if (estado === "rejeitada") {
+      const dica = DICAS_REJEICAO.find(([re]) => re.test(semAcento(retorno!)))?.[1];
+      return { nivel: "erro", titulo: `NF-e rejeitada: ${retorno}`, detalhe: dica ?? "Corrija o motivo informado pela SEFAZ e retransmita a nota." };
+    }
+    const inicio = dataDoBanco(c.texto("NFE_HORINI"));
+    const tempo = inicio ? decorrido(inicio, c.agora) : null;
+    if (estado === "processando" || c.texto("NFE_EMPROC"))
+      return {
+        nivel: tempo && tempo.horas >= 1 ? "erro" : "alerta",
+        titulo: `NF-e em processamento${tempo ? ` há ${tempo.texto}` : ""}`,
+        detalhe: "Sem retorno final da SEFAZ. Se passar de alguns minutos, consulte o recibo/chave na SEFAZ.",
+      };
+    return { nivel: "alerta", titulo: "NF-e sem retorno da SEFAZ", detalhe: "Sem data de autorização (NFE_DTAAUT) e sem retorno (NFE_OBSERV): a nota pode não ter sido transmitida." };
+  },
+
+  // chave de acesso: dígito verificador e número/série iguais aos do log
+  (c) => {
+    const chave = c.texto("NFE_ACESSO");
+    if (!chave) return c.existe("NFE_ACESSO") ? { nivel: "alerta", titulo: "NF-e sem chave de acesso (NFE_ACESSO vazio)" } : null;
+    const k = decodificarChave(chave);
+    if (!k) return { nivel: "erro", titulo: "Chave de acesso inválida", detalhe: `NFE_ACESSO não tem 44 dígitos: ${chave}` };
+    if (!k.dvOk) return { nivel: "erro", titulo: "Chave de acesso com dígito verificador inválido", detalhe: `Esperado ${k.dvCalculado}, gravado ${k.dv}.` };
+    const numdoc = c.texto("NFE_NUMDOC");
+    const serie = c.texto("NFE_SERIE_");
+    const difs = [
+      numdoc && Number(numdoc) !== Number(k.numero) ? `número ${k.numero} na chave, ${numdoc} no log` : null,
+      serie && /^\d+$/.test(serie) && Number(serie) !== Number(k.serie) ? `série ${k.serie} na chave, ${serie} no log` : null,
+    ].filter(Boolean);
+    return difs.length
+      ? { nivel: "alerta", titulo: "Chave de acesso de outra nota", detalhe: difs.join(" · ") }
+      : { nivel: "ok", titulo: `Chave de acesso válida (${k.modelo}, série ${k.serie}, nº ${k.numero}, ${k.uf})` };
+  },
+
+  // XML gravado (XMLNFE) × situação do log
+  (c) => {
+    const r = c.relacionado("XMLNFE");
+    if (!r) return c.texto("NFE_ACESSO") ? { pendente: "XML da NF-e (XMLNFE)" } : null;
+    const autorizadaNoLog = (estadoDoRetorno(c.texto("NFE_OBSERV")) ?? (c.texto("NFE_DTAAUT") ? "autorizada" : null)) === "autorizada";
+    if (r.linhas.length === 0)
+      return autorizadaNoLog ? { nivel: "alerta", titulo: "NF-e autorizada sem XML na XMLNFE", detalhe: "O XML autorizado não foi gravado (ou é de outra chave)." } : null;
+    const nfe = lerNFe(c.valorEm(r, r.linhas[0], "NFE_ARQXML"));
+    if (!nfe) return { nivel: "erro", titulo: "XML da XMLNFE não é um XML de NF-e válido" };
+    const cStat = nfe.protocolo?.cStat;
+    if (autorizadaNoLog && cStat !== "100")
+      return { nivel: "erro", titulo: "Log diz autorizada, mas o XML não tem a autorização", detalhe: cStat ? `cStat ${cStat}: ${nfe.protocolo!.xMotivo}` : "XML sem protocolo (protNFe)." };
+    if (!autorizadaNoLog && cStat === "100")
+      return { nivel: "alerta", titulo: "XML autorizado, mas o log não está como autorizado", detalhe: `Protocolo ${nfe.protocolo!.nProt}. O retorno pode não ter sido gravado no log.` };
+    return { nivel: "ok", titulo: `XML gravado${cStat ? ` (cStat ${cStat})` : ""}, de acordo com o log` };
+  },
+
+  // pedido da nota
+  (c) => {
+    if (!c.texto("NFE_NUMDOC")) return null;
+    const r = c.relacionado("FATGOR");
+    if (!r) return { pendente: "Pedido (FATGOR)" };
+    if (r.linhas.length === 0)
+      return { nivel: "alerta", titulo: "Nenhum pedido com esta fatura", detalhe: "Nenhum registro da FATGOR com FGO_NUMFAT, cliente e empresa desta nota (pode ser nota avulsa ou de outro módulo)." };
+    const docs = r.linhas.map((i) => c.valorEm(r, i, "FGO_NUMDOC")).filter(Boolean);
+    return { nivel: "ok", titulo: `Pedido ${docs.join(", ")}` };
+  },
+];
+
+const REGRAS_CADITE: Regra[] = [
+  // cadastro: descrição, unidade, NCM e código de barras
+  (c) => {
+    const problemas: string[] = [];
+    let nivel: NivelAchado = "alerta";
+    if (c.existe("ITE_DESITE") && !c.texto("ITE_DESITE")) {
+      problemas.push("sem descrição (ITE_DESITE)");
+      nivel = "erro";
+    }
+    if (c.existe("ITE_CODUNI") && !c.texto("ITE_CODUNI")) problemas.push("sem unidade (ITE_CODUNI)");
+    if (c.existe("ITE_CLAIPI")) {
+      const ncm = digitos(c.texto("ITE_CLAIPI"));
+      if (!ncm || /^0+$/.test(ncm)) problemas.push("NCM vazio ou zerado (ITE_CLAIPI)");
+      else if (ncm.length !== 8) problemas.push(`NCM com ${ncm.length} dígitos (o NCM tem 8): ${c.texto("ITE_CLAIPI")}`);
+    }
+    // código de barras GS1 Brasil (789/790): confere o dígito verificador; códigos internos ficam de fora
+    const barras = digitos(c.texto("ITE_CODBAR"));
+    if (/^(789|790)/.test(barras) && !gtinValido(barras)) problemas.push(`código de barras ${barras} com dígito verificador inválido`);
+    if (problemas.length === 0) return c.existe("ITE_CLAIPI") || c.existe("ITE_CODBAR") ? { nivel: "ok", titulo: "Cadastro fiscal do item preenchido (NCM, unidade, código de barras)" } : null;
+    return { nivel, titulo: `Cadastro do item incompleto (${problemas.length})`, detalhe: problemas.join(" · ") };
+  },
+
+  // preços e estoque (ITEGER, uma linha por empresa)
+  (c) => {
+    const r = c.relacionado("ITEGER");
+    if (!r) return { pendente: "Preços e estoque (ITEGER)" };
+    if (r.linhas.length === 0) return { nivel: "alerta", titulo: "Item sem registro de preços e estoque (ITEGER) nesta empresa" };
+    const num = (i: number, col: string) => {
+      const v = c.valorEm(r, i, col);
+      return v === null || !Number.isFinite(Number(v)) ? null : Number(v);
+    };
+    const problemas: string[] = [];
+    for (const i of r.linhas) {
+      const emp = c.valorEm(r, i, "ITE_CODEMP");
+      const onde = r.linhas.length > 1 && emp ? ` (empresa ${emp})` : "";
+      const saldo = num(i, "ITE_SALDOS");
+      const custo = num(i, "ITE_PRECUS");
+      const venda = num(i, "ITE_PREVE1");
+      if (saldo !== null && saldo < 0) problemas.push(`estoque negativo: ${qtd(saldo)}${onde}`);
+      if (custo !== null && custo === 0) problemas.push(`custo zerado (ITE_PRECUS)${onde}`);
+      if (venda !== null && venda === 0) problemas.push(`preço de venda zerado (ITE_PREVE1)${onde}`);
+      if (custo && venda && venda < custo) problemas.push(`preço de venda ${brl(venda)} abaixo do custo ${brl(custo)}${onde}`);
+    }
+    return problemas.length
+      ? { nivel: "alerta", titulo: `Preços e estoque com problema (${problemas.length})`, detalhe: problemas.join(" · ") }
+      : { nivel: "ok", titulo: `Preços e estoque sem problema (${r.linhas.length} empresa(s))` };
+  },
+
+  // KIT: estrutura com componentes
+  (c) => {
+    const kit = c.relacionado("GERMAT");
+    if (!kit || kit.linhas.length === 0) return null;
+    const seq = c.valorEm(kit, kit.linhas[0], "AUTOINCREM");
+    const comp = c.linhasEm("DETMAT", "DMT_SEQGER", seq);
+    if (!comp) return { pendente: "Componentes do KIT (DETMAT)" };
+    if (comp.linhas.length === 0) return { nivel: "erro", titulo: "KIT sem componentes", detalhe: "Há estrutura na GERMAT, mas nenhum componente na DETMAT: o KIT não baixa estoque nem compõe custo." };
+    const zerados = comp.linhas.filter((i) => !(Number(c.valorEm(comp, i, "DMT_QTDITE")) > 0)).map((i) => c.valorEm(comp, i, "DMT_ITESUB"));
+    return zerados.length
+      ? { nivel: "alerta", titulo: "Componente do KIT com quantidade zerada", detalhe: `Componente(s): ${zerados.join(", ")}` }
+      : { nivel: "ok", titulo: `KIT com ${comp.linhas.length} componente(s)` };
+  },
+];
+
+const REGRAS_FATAUT: Regra[] = [
+  // situação na fila: faturado ou aguardando, com a última mensagem do robô
+  (c) => {
+    const numfat = c.texto("FAT_NUMFAT");
+    const retorno = c.texto("FAT_RETNFE");
+    if (numfat) {
+      if (retorno && estadoDoRetorno(retorno) === "rejeitada") return { nivel: "erro", titulo: `Faturado na fatura ${numfat}, mas a NF-e foi rejeitada`, detalhe: retorno };
+      return { nivel: "ok", titulo: `Faturado pela fila na fatura ${numfat}${c.texto("FAT_SERFAT") ? `, série ${c.texto("FAT_SERFAT")}` : ""}` };
+    }
+    const log = resumirLog(c.texto("FAT_LOGMSG"));
+    const inserido = dataDoBanco(c.texto("FAT_DTAINS"));
+    const tempo = inserido ? decorrido(inserido, c.agora) : null;
+    const ultima = log.ultima ? log.mensagens.find((m) => m.texto === log.ultima!.texto)! : null;
+    const detalhe = [
+      ultima ? `Último log ${log.ultima!.quando}: ${ultima.texto}${ultima.qtd > 1 ? ` (${ultima.qtd}×)` : ""}` : "O robô ainda não gravou log para este pedido.",
+      inserido ? `Inserido em ${formatarData(c.texto("FAT_DTAINS")!)} ${c.texto("FAT_DTAINS")!.slice(11)}`.trimEnd() : null,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    const texto = semAcento(ultima?.texto ?? "");
+    // espera prevista (data de coleta/agendamento) não é erro
+    if (/ainda nao permitida|aguardando|agendad/.test(texto)) return { nivel: "info", titulo: `Aguardando na fila${tempo ? ` há ${tempo.texto}` : ""} (espera prevista)`, detalhe };
+    if (/erro|falha|exception|nao foi possivel|invalid|rejei/.test(texto)) return { nivel: "erro", titulo: "Fila parada por erro do robô", detalhe };
+    return { nivel: tempo && tempo.horas >= 24 ? "alerta" : "info", titulo: `Na fila sem fatura${tempo ? ` há ${tempo.texto}` : ""}`, detalhe };
+  },
+
+  // robô repetindo a mesma mensagem
+  (c) => {
+    if (c.texto("FAT_NUMFAT")) return null;
+    const log = resumirLog(c.texto("FAT_LOGMSG"));
+    const repetida = [...log.mensagens].sort((a, b) => b.qtd - a.qtd)[0];
+    if (!repetida || repetida.qtd < 10) return null;
+    return {
+      nivel: "alerta",
+      titulo: `O robô repetiu a mesma mensagem ${repetida.qtd} vezes`,
+      detalhe: `De ${repetida.primeira} a ${repetida.ultima}: ${repetida.texto}`,
+    };
+  },
+
+  // pedido da fila × FATGOR
+  (c) => {
+    const r = c.relacionado("FATGOR");
+    if (!r) return { pendente: "Pedido (FATGOR)" };
+    if (r.linhas.length === 0) return { nivel: "erro", titulo: "Pedido da fila não encontrado na FATGOR", detalhe: "Nº documento, espécie e empresa da FATAUT sem pedido correspondente." };
+    const i = r.linhas[0];
+    const numfatPedido = c.valorEm(r, i, "FGO_NUMFAT");
+    const numfatFila = c.texto("FAT_NUMFAT");
+    if (numfatPedido && numfatFila && Number(numfatPedido) !== Number(numfatFila))
+      return { nivel: "alerta", titulo: "Fatura da fila diferente da do pedido", detalhe: `FAT_NUMFAT: ${numfatFila} · FGO_NUMFAT: ${numfatPedido}` };
+    if (numfatPedido && !numfatFila) return { nivel: "info", titulo: `Pedido já faturado (fatura ${numfatPedido}) sem a fatura registrada na fila`, detalhe: "Pode ter sido faturado manualmente, fora da fila automática." };
+    return { nivel: "ok", titulo: `Pedido ${c.valorEm(r, i, "FGO_NUMDOC") ?? ""} encontrado na FATGOR`.replace("  ", " ") };
+  },
+];
+
+REGRAS.LOGNFE = REGRAS_LOGNFE;
+REGRAS.CADITE = REGRAS_CADITE;
+REGRAS.FATAUT = REGRAS_FATAUT;
+
 export function temDiagnostico(perfilId: string | null): boolean {
   return !!perfilId && (REGRAS[perfilId]?.length ?? 0) > 0;
 }
 
-export function diagnosticar(aba: Aba, registro: number, abas: Aba[]): Diagnostico {
+export function diagnosticar(aba: Aba, registro: number, abas: Aba[], agora: Date = new Date()): Diagnostico {
   const regras = aba.perfilId ? REGRAS[aba.perfilId] : undefined;
   if (!regras) return { achados: [], pendentes: [] };
   const { dados } = aba;
@@ -321,6 +578,13 @@ export function diagnosticar(aba: Aba, registro: number, abas: Aba[]): Diagnosti
       return j < 0 ? null : chaveRelacao(r.dados.linhas[i][j]);
     },
     nota: () => (notaCache === undefined ? (notaCache = buscarNota()) : notaCache),
+    linhasEm: (perfil, col, valor) => {
+      const a = abas.find((x) => x.id !== aba.id && x.perfilId === perfil);
+      if (!a) return null;
+      const j = a.dados.colunas.findIndex((c) => c.nome === col);
+      return { dados: a.dados, linhas: j < 0 ? [] : linhasLigadas(valor, a.dados.linhas, j, []) };
+    },
+    agora,
   };
 
   // XML da NF-e: o log (LOGNFE) dá a chave e a XMLNFE, o XML (duas abas, lida uma vez só)
@@ -375,11 +639,11 @@ export type LinhaLote = {
 };
 
 /** Diagnóstico de vários registros (ex.: todos os pedidos colados), na ordem de `indices`. */
-export function diagnosticarLote(aba: Aba, abas: Aba[], indices: number[]): LinhaLote[] {
+export function diagnosticarLote(aba: Aba, abas: Aba[], indices: number[], agora: Date = new Date()): LinhaLote[] {
   const perfil = buscarPerfil(aba.perfilId);
   const jTitulo = perfil?.colunaTitulo ? aba.dados.colunas.findIndex((c) => c.nome === perfil.colunaTitulo) : -1;
   return indices.map((i) => {
-    const d = diagnosticar(aba, i, abas);
+    const d = diagnosticar(aba, i, abas, agora);
     return {
       registro: i,
       titulo: (jTitulo >= 0 ? aba.dados.linhas[i][jTitulo] : null) ?? `Registro ${i + 1}`,

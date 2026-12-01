@@ -142,6 +142,21 @@ marca os pedidos com problema. Verificações atuais:
 | Destinatário do XML | LOGNFE, XMLNFE, CADCLI | CPF/CNPJ ou CEP do XML ≠ cadastro do cliente, ou CEP de entrega ≠ `FGO_CEPETR` |
 | Frete (informativo) | HUBCIT_LOGPED | `totalFreightPrice` do HUB ≠ `FGO_TOTFRE` (ou `vFrete` do XML) |
 
+Também há diagnóstico na Tela destas tabelas:
+
+| Tabela | Verificação | Precisa da aba | Acusa quando |
+| --- | --- | --- | --- |
+| LOGNFE | Situação da NF-e | — | rejeitada/denegada (com orientação para os motivos comuns: duplicidade, certificado, IE, NCM, CFOP, endereço, data, totais), cancelada, em processamento (erro depois de 1 h, contando de `NFE_HORINI`) ou sem retorno |
+| LOGNFE | Chave de acesso | — | vazia, sem 44 dígitos, dígito verificador inválido ou número/série diferentes do log |
+| LOGNFE | XML | XMLNFE | autorizada sem XML, XML sem autorização (`cStat` ≠ 100) ou autorizado com o log ainda sem autorização |
+| LOGNFE | Pedido | FATGOR | nenhum pedido com a fatura, cliente e empresa da nota |
+| CADITE | Cadastro | — | sem descrição/unidade, NCM vazio, zerado ou sem 8 dígitos, código de barras GS1 Brasil (789/790) com dígito inválido |
+| CADITE | Preços e estoque | ITEGER | estoque negativo, custo ou preço de venda zerado, venda abaixo do custo |
+| CADITE | KIT | GERMAT, DETMAT | KIT sem componentes ou com componente de quantidade zerada |
+| FATAUT | Situação na fila | — | erro do robô na última mensagem; sem fatura há mais de 24 h (a espera por data de coleta é só informativa); fatura com NF-e rejeitada |
+| FATAUT | Robô repetindo | — | a mesma mensagem 10 vezes ou mais |
+| FATAUT | Pedido | FATGOR | pedido da fila não encontrado, ou fatura da fila diferente da do pedido |
+
 Com vários pedidos colados, o painel **Diagnóstico de todos** (na coluna de ações da Tela)
 roda as verificações em todos os registros filtrados: lista os que têm erro ou alerta (clique
 abre o pedido), **Copiar** gera um texto para o chamado e **Baixar CSV** uma planilha com um
