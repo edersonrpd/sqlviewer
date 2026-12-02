@@ -33,7 +33,9 @@ describe("KIT no HUB (HUBCIT_INFPED × HUBCIT_INFPED_AUX)", () => {
     const [item, comp] = s.abas;
     expect(relacionadosDoRegistro(item, 0, s.abas)).toMatchObject([{ rotulo: "Componentes do KIT", abaId: comp.id, quantidade: 2 }]);
     expect(relacionadosDoRegistro(comp, 0, s.abas)).toMatchObject([{ rotulo: "Item do pedido no HUB (KIT)", abaId: item.id, quantidade: 1 }]);
-    const [c] = montarConciliacoes(item, 0, s.abas);
-    expect(c).toMatchObject({ rotulo: "Componentes do KIT × item", estado: "bate", diferenca: 0 });
+    const [total, tarifa] = montarConciliacoes(item, 0, s.abas);
+    expect(total).toMatchObject({ rotulo: "Componentes do KIT × item", estado: "bate", diferenca: 0 });
+    // 115,7673 + 0,0045 = 115,7718 nos componentes × 115,74 no item: arredondamento do rateio
+    expect(tarifa).toMatchObject({ rotulo: "Tarifa dos componentes × tarifa do item", estado: "diferente", diferenca: 0.03 });
   });
 });
