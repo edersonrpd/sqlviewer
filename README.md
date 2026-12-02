@@ -189,8 +189,8 @@ devolve achados. Para criar uma regra nova, copie uma existente e acrescente um 
   fica o item vendido (o KIT, com o código do anúncio); na `HUBCIT_INFPED_AUX`, os componentes
   do KIT com o valor rateado, um por linha, ligados pelo `INF_SEQDET` = `INF_AUTINC` do item.
   O JOIN do pedido (FATGOR) já traz as duas. Na Tela do item aparecem os componentes (ou
-  "Não é KIT") e a visão Valores confere se a soma de `INF_TOTITE` dos componentes fecha com
-  o total do item.
+  "Não é KIT") e a visão Valores confere se a soma de `INF_TOTITE` e de `INF_VALTAX` (tarifa)
+  dos componentes fecha com o item (na tarifa, poucos centavos costumam ser arredondamento do rateio).
 - **Pedido no Autcom × pedido no HUBCitel**: o pedido integrado no Autcom tem o número do
   marketplace com prefixo (`FGO_NUMPOK` = `MLB_SHML…`, `AMZ_…`, `MGL_…`, `SHP_…`, `IFD_…`); no
   HUB, o `order_id` fica sem ele. As duas tabelas se ligam convertendo o número para o formato

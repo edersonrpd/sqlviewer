@@ -1476,6 +1476,12 @@ export const PERFIS: Perfil[] = [
         comparado: [{ perfil: "HUBCIT_INFPED_AUX", coluna: "INF_TOTITE", rotulo: "Soma dos componentes" }],
         dica: "O valor do KIT é rateado entre os componentes; a soma deveria fechar com o total do item.",
       },
+      {
+        rotulo: "Tarifa dos componentes × tarifa do item",
+        esperado: [{ coluna: "INF_VALTAX", rotulo: "Tarifa do item" }],
+        comparado: [{ perfil: "HUBCIT_INFPED_AUX", coluna: "INF_VALTAX", rotulo: "Soma das tarifas dos componentes" }],
+        dica: "A tarifa do KIT é rateada entre os componentes (com 4 casas); diferença de poucos centavos costuma ser arredondamento do rateio.",
+      },
     ],
   },
   {
