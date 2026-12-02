@@ -185,6 +185,12 @@ devolve achados. Para criar uma regra nova, copie uma existente e acrescente um 
   (mesmo perfil) recebe na própria aba só as linhas novas (as repetidas são ignoradas) e as
   colunas que faltavam, no fim; só as tabelas que ainda não estão abertas viram aba nova.
   Desligue para abrir tudo em abas novas (ex.: duas versões da mesma tabela para **Comparar abas**).
+- **KIT vendido no marketplace** (`HUBCIT_INFPED` × `HUBCIT_INFPED_AUX`): na `HUBCIT_INFPED`
+  fica o item vendido (o KIT, com o código do anúncio); na `HUBCIT_INFPED_AUX`, os componentes
+  do KIT com o valor rateado, um por linha, ligados pelo `INF_SEQDET` = `INF_AUTINC` do item.
+  O JOIN do pedido (FATGOR) já traz as duas. Na Tela do item aparecem os componentes (ou
+  "Não é KIT") e a visão Valores confere se a soma de `INF_TOTITE` dos componentes fecha com
+  o total do item.
 - **Pedido no Autcom × pedido no HUBCitel**: o pedido integrado no Autcom tem o número do
   marketplace com prefixo (`FGO_NUMPOK` = `MLB_SHML…`, `AMZ_…`, `MGL_…`, `SHP_…`, `IFD_…`); no
   HUB, o `order_id` fica sem ele. As duas tabelas se ligam convertendo o número para o formato

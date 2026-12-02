@@ -1457,7 +1457,43 @@ export const PERFIS: Perfil[] = [
     assinatura: ["INF_NUMPOK"],
     destaque: { coluna: "INF_NUMPOK", rotulo: "NUMPOK" },
     colunasPadrao: ["INF_NUMPOK", "INF_VALTAX"],
+    chave: "INF_AUTINC",
     rotulosInversos: { FATGOR: "Pedido (cabeçalho)" },
+    // item vendido como KIT: os componentes ficam na HUBCIT_INFPED_AUX (INF_SEQDET = INF_AUTINC)
+    relacoes: [
+      {
+        perfil: "HUBCIT_INFPED_AUX",
+        colunaOrigem: "INF_AUTINC",
+        colunaDestino: "INF_SEQDET",
+        rotulo: "Componentes do KIT",
+        vazioNormal: "Não é KIT (item sem componentes na HUBCIT_INFPED_AUX)",
+      },
+    ],
+    conciliacoes: [
+      {
+        rotulo: "Componentes do KIT × item",
+        esperado: [{ coluna: "INF_TOTITE", rotulo: "Total do item" }],
+        comparado: [{ perfil: "HUBCIT_INFPED_AUX", coluna: "INF_TOTITE", rotulo: "Soma dos componentes" }],
+        dica: "O valor do KIT é rateado entre os componentes; a soma deveria fechar com o total do item.",
+      },
+    ],
+  },
+  {
+    // componentes do KIT vendido no marketplace, um por linha (INF_SEQDET = INF_AUTINC da HUBCIT_INFPED)
+    id: "HUBCIT_INFPED_AUX",
+    nome: "Componentes do KIT no HUB",
+    assinatura: ["INF_NUMPOK", "INF_SEQDET"],
+    destaque: { coluna: "INF_NUMPOK", rotulo: "NUMPOK" },
+    colunasPadrao: [
+      "INF_SEQDET", "INF_NUMPOK", "INF_CODITE", "INF_DESITE", "INF_QTDITE", "INF_UNITAR", "INF_TOTITE",
+      "INF_FREVEN", "INF_VALTAX", "INF_DESESP",
+    ],
+    colunasFixas: ["INF_CODITE"],
+    colunaTitulo: "INF_CODITE",
+    colunaNome: "INF_DESITE",
+    chave: "INF_AUTINC",
+    totais: ["INF_TOTITE", "INF_DESESP", "INF_FRECOM", "INF_FREVEN", "INF_VALTAX"],
+    rotulosInversos: { HUBCIT_INFPED: "Item do pedido no HUB (KIT)" },
   },
   {
     // tabela do Autcom (não do banco do HUB): cada pedido recebido do HUB, com o JSON original
