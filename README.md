@@ -201,7 +201,7 @@ devolve achados. Para criar uma regra nova, copie uma existente e acrescente um 
   FATGOR com `FGO_NUMPOK` = `NUMEROPEDIDO` (ex.: `AC_179631108144524-004`); não passa pelas
   tabelas `HUBCIT_*`. No **Montar consulta**, grupo **Força de Vendas**: **Pedido** (pelo
   `NUMEROPEDIDO`; o JOIN traz os itens, o cadastro dos produtos e, pela FATGOR, o resto do fluxo:
-  FATDOR, NF-e, FATAUT, adiantamentos…) e **Itens** (pelo código do produto, com o cabeçalho de
+  FATDOR, NF-e, FATAUT, adiantamentos…; sem as `HUBCIT_INFPED`/`HUBCIT_LOGPED`, que são da integração do HUB) e **Itens** (pelo código do produto, com o cabeçalho de
   cada pedido). O JOIN da FATGOR também traz o pedido do Força de Vendas e os itens dele. Na Tela
   do pedido do Força de Vendas, o **Diagnóstico** confere: importado sem FATGOR (ou mais de uma),
   por que ainda não foi importado (não liberado, `LIBPOK` = N, várias tentativas de gravação ou há

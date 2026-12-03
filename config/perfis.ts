@@ -158,6 +158,8 @@ export type Relacao = {
    * ex.: o pedido do Força de Vendas traz a FATGOR e, por ela, itens, NF-e, fila…
    */
   inversoDesceNoJoin?: boolean;
+  /** tabelas que ficam fora dessa descida (ex.: o pedido do Força de Vendas não passa pelas HUBCIT_*) */
+  inversoDesceExceto?: string[];
   /**
    * a chave é o número do pedido no marketplace, com o prefixo no ERP (MLB_SHML…, AMZ_…,
    * MGL_…, SHP_…) e sem ele no HUB (SHML…): o valor é convertido para o formato do destino
@@ -1315,6 +1317,8 @@ export const PERFIS: Perfil[] = [
         vazioNormal: "Pedido não veio do Força de Vendas",
         inversoVazioNormal: "Pedido ainda não importado no Autcom (nenhuma FATGOR com este NUMPOK)",
         inversoDesceNoJoin: true,
+        // o pedido do Força de Vendas é outra integração: não grava nada nas tabelas do HUB
+        inversoDesceExceto: ["HUBCIT_INFPED", "HUBCIT_LOGPED"],
       },
       // o nº da nota se repete entre empresas/clientes: mesma fatura, cliente e empresa do pedido;
       // no JOIN do pedido traz também o XML (LOGNFE → XMLNFE); pedido sem nota não abre essas abas
