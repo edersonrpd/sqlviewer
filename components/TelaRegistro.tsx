@@ -758,7 +758,14 @@ function BlocoLigado({
     () => (destino && rel.chave !== null ? linhasLigadas(rel.chave, destino.dados.linhas, rel.colunaDestino, extrasLigacao(rel.extras)) : []),
     [destino, rel.chave, rel.colunaDestino, rel.extras],
   );
-  const colunas = useMemo(() => (destino ? colunasExibidas(destino) : []), [destino]);
+  // sem as colunas da ligação: repetem em toda linha o valor do registro aberto (ex.: NUMEROPEDIDO nos itens)
+  const colunas = useMemo(() => {
+    if (!destino) return [];
+    const daLigacao = new Set([rel.colunaDestino, ...rel.extras.map((e) => e.coluna)]);
+    const todas = colunasExibidas(destino);
+    const sem = todas.filter((j) => !daLigacao.has(j));
+    return sem.length > 0 ? sem : todas;
+  }, [destino, rel.colunaDestino, rel.extras]);
   if (!destino) return null;
   const { dados } = destino;
   const ligacao = `${rel.colunaDestinoNome} = ${rel.chave ?? "NULL"}${rel.extras.map((e) => ` · ${e.nome} = ${e.chave ?? "NULL"}`).join("")}`;
