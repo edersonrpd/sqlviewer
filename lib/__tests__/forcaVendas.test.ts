@@ -76,6 +76,8 @@ describe("Força de Vendas (FSPEDIDOCAB × FSPEDIDOITENS)", () => {
     // sem subir de volta para o próprio Força de Vendas, nem para o HUB (outro banco)
     expect(marcadores.filter((m) => m === ">>FSPEDIDOCAB")).toHaveLength(1);
     expect(sql).not.toContain("pedidos");
+    // outra integração: nada nas tabelas do HUB
+    expect(sql).not.toContain("HUBCIT");
     expect(sql).toContain("LEFT JOIN FSPEDIDOITENS t1\n       ON t1.NUMEROPEDIDO = t0.NUMEROPEDIDO");
     expect(sql).toContain("LEFT JOIN FATGOR t3\n       ON t3.FGO_NUMPOK = t0.NUMEROPEDIDO");
     expect(sql).toContain("LEFT JOIN FATDOR t4\n       ON t4.FDO_SEQGER = t3.AUTOINCREM");
