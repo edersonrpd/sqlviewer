@@ -153,6 +153,11 @@ export type Relacao = {
   /** o mesmo, no sentido inverso (a outra tabela olhando para esta) */
   inversoVazioNormal?: string;
   /**
+   * no JOIN da outra tabela (sentido inverso), desce também pelas relações deste perfil,
+   * ex.: o pedido do Força de Vendas traz a FATGOR e, por ela, itens, NF-e, fila…
+   */
+  inversoDesceNoJoin?: boolean;
+  /**
    * a chave é o número do pedido no marketplace, com o prefixo no ERP (MLB_SHML…, AMZ_…,
    * MGL_…, SHP_…) e sem ele no HUB (SHML…): o valor é convertido para o formato do destino
    */
@@ -1169,6 +1174,26 @@ export const BUSCAS_RAPIDAS: BuscaRapida[] = [
     // nome da marca também na aba dos itens, para filtrar e agrupar por marca ali
     copiarColunas: [{ perfil: "CADMAR", colunas: [{ coluna: "MAR_DESMAR" }], para: "CADITE" }],
   },
+  // Força de Vendas (app de terceiros): o pedido cai na FSPEDIDOCAB/FSPEDIDOITENS e, ao ser importado,
+  // vira a FATGOR com FGO_NUMPOK = NUMEROPEDIDO; o JOIN traz também o pedido do Autcom e o resto do fluxo
+  { id: "fspedido", grupo: "Força de Vendas", rotulo: "Força de Vendas – Pedido", perfil: "FSPEDIDOCAB", coluna: "NUMEROPEDIDO", exemplo: "AC_179631108144524-004" },
+  // pedidos do Força de Vendas com o item, com o cabeçalho de cada pedido
+  {
+    id: "fsitem",
+    grupo: "Força de Vendas",
+    rotulo: "Força de Vendas – Itens (código do produto)",
+    perfil: "FSPEDIDOITENS",
+    coluna: "CODIGOPRODUTO",
+    exemplo: "01266",
+    joins: [{ perfil: "FSPEDIDOCAB", colunaOrigem: "NUMEROPEDIDO", colunaDestino: "NUMEROPEDIDO", rotulo: "Pedido (cabeçalho)" }],
+    // data, cliente e importação também na aba de itens, para filtrar ali
+    copiarColunas: [
+      {
+        perfil: "FSPEDIDOCAB",
+        colunas: [{ coluna: "DATAPEDIDO" }, { coluna: "CODIGOCLIENTE" }, { coluna: "CODIGOVENDEDOR" }, { coluna: "IMPORTADO" }],
+      },
+    ],
+  },
   // HUBCitel: o order_id fica sem o prefixo do marketplace (MLB_SHML… → SHML…)
   // o banco do HUB tem todos os clientes, separados por domínio
   {
@@ -1279,6 +1304,17 @@ export const PERFIS: Perfil[] = [
       { perfil: "MOVCAR", colunaOrigem: "FGO_NUMPOK", colunaDestino: "MCA_NUMPOK", rotulo: "Movimentação de cartões" },
       { perfil: "HUBCIT_INFPED", colunaOrigem: "FGO_NUMPOK", colunaDestino: "INF_NUMPOK", rotulo: "Dados do pedido no HUB" },
       { perfil: "HUBCIT_LOGPED", colunaOrigem: "FGO_NUMPOK", colunaDestino: "LOG_PEDIDO", rotulo: "Log do pedido recebido do HUB" },
+      // pedido digitado no Força de Vendas (app de terceiros): FSPEDIDOCAB.NUMEROPEDIDO vira o FGO_NUMPOK
+      // na importação. No JOIN do pedido do Força de Vendas, a FATGOR traz o resto do fluxo (itens, NF-e…)
+      {
+        perfil: "FSPEDIDOCAB",
+        colunaOrigem: "FGO_NUMPOK",
+        colunaDestino: "NUMEROPEDIDO",
+        rotulo: "Pedido no Força de Vendas",
+        vazioNormal: "Pedido não veio do Força de Vendas",
+        inversoVazioNormal: "Pedido ainda não importado no Autcom (nenhuma FATGOR com este NUMPOK)",
+        inversoDesceNoJoin: true,
+      },
       // o nº da nota se repete entre empresas/clientes: mesma fatura, cliente e empresa do pedido;
       // no JOIN do pedido traz também o XML (LOGNFE → XMLNFE); pedido sem nota não abre essas abas
       {
@@ -1739,7 +1775,7 @@ export const PERFIS: Perfil[] = [
     colunaNome: "ITE_DESITE",
     chave: "ITE_CODITE",
     graficoSugerido: { modo: "contagem", categoria: "ITE_CODGRU" },
-    rotulosInversos: { FATDOR: "Pedidos com o item", DETMAT: "Usado em estruturas" },
+    rotulosInversos: { FATDOR: "Pedidos com o item", DETMAT: "Usado em estruturas", FSPEDIDOITENS: "Pedidos do Força de Vendas com o item" },
     // relação (não só cadastro): com a aba da CADMAR aberta, a ficha do item mostra a marca
     relacoes: [
       { perfil: "CADMAR", colunaOrigem: "ITE_CODMAR", colunaDestino: "MAR_CODMAR", rotulo: "Marca" },
@@ -1887,6 +1923,236 @@ export const PERFIS: Perfil[] = [
   ...CADASTROS_SIMPLES.map(
     ([id, nome, chave]): Perfil => ({ id, nome, assinatura: [chave], colunaTitulo: chave, chave, colunasFixas: [chave] }),
   ),
+  {
+    // Força de Vendas (app de terceiros, no banco do ERP): cabeçalho do pedido digitado pelo vendedor.
+    // Quando importado (IMPORTADO = S), vira a FATGOR com FGO_NUMPOK = NUMEROPEDIDO; não passa pelas HUBCIT_*
+    id: "FSPEDIDOCAB",
+    nome: "Força de Vendas – Pedido",
+    assinatura: ["NUMEROPEDIDO", "CODIGOCLIENTE", "IMPORTADO", "TOTALLIQUIDO"],
+    destaque: { coluna: "NUMEROPEDIDO", rotulo: "NUMPOK" },
+    colunasPadrao: [
+      "NUMEROPEDIDO", "DATAPEDIDO", "CODIGOEMPRESA", "CODIGOCLIENTE", "CPFCNPJ", "CODIGOVENDEDOR",
+      "TOTALBRUTO", "TOTALLIQUIDO", "LIBERADO", "IMPORTADO", "DATAIMPORTACAO", "HORAIMPORTACAO",
+      "LIBPOK", "STATUSIMP", "TENTATIVASGRAVACAO", "DATAINCLUSAO",
+    ],
+    colunasFixas: ["NUMEROPEDIDO"],
+    colunaTitulo: "NUMEROPEDIDO",
+    chave: "NUMEROPEDIDO",
+    graficoSugerido: { modo: "contagem", categoria: "IMPORTADO" },
+    rotulosInversos: { FATGOR: "Pedido no Autcom (FATGOR)" },
+    relacoes: [
+      { perfil: "FSPEDIDOITENS", colunaOrigem: "NUMEROPEDIDO", colunaDestino: "NUMEROPEDIDO", rotulo: "Itens do pedido" },
+    ],
+    // os códigos vêm do Autcom (cliente, vendedor, empresa…): SELECT individual em "Ver também"
+    cadastros: [
+      { coluna: "CODIGOCLIENTE", tabela: "CADCLI", colunaTabela: "CLI_CODCLI", rotulo: "Cliente" },
+      { coluna: "CODIGOVENDEDOR", tabela: "CADOPE", colunaTabela: "OPE_CODOPE", rotulo: "Vendedor" },
+      { coluna: "CODIGOEMPRESA", tabela: "CADEMP", colunaTabela: "EMP_CODEMP", rotulo: "Empresa" },
+      { coluna: "CODCONDPGTO", tabela: "CADCND", colunaTabela: "CND_CODIGO", rotulo: "Condição de pagamento" },
+      { coluna: "CODFORMAPGTO", tabela: "CADFPG", colunaTabela: "FPG_CODIGO", rotulo: "Forma de pagamento" },
+      { coluna: "CODTRANSPORTADORA", tabela: "CADTRA", colunaTabela: "TRA_CODTRA", rotulo: "Transportadora", grupo: "Transportadora" },
+      { coluna: "CODTRANSPORTADORA2", tabela: "CADTRA", colunaTabela: "TRA_CODTRA", rotulo: "Transportadora 2", grupo: "Transportadora" },
+    ],
+    tela: {
+      titulo: "Pedido Força de Vendas",
+      etapas: [
+        { rotulo: "Digitado", coluna: "DATAINCLUSAO", detalhes: [{ coluna: "DATAINCLUSAO", rotulo: "Em" }] },
+        { rotulo: "Liberado", coluna: "LIBERADO", feito: ["S"] },
+        {
+          rotulo: "Importado",
+          coluna: "IMPORTADO",
+          feito: ["S"],
+          detalhes: [{ coluna: "DATAIMPORTACAO", rotulo: "Em", hora: "HORAIMPORTACAO" }],
+        },
+      ],
+      subtitulo: [
+        { coluna: "CODIGOEMPRESA", rotulo: "Empresa" },
+        { coluna: "CODIGOCLIENTE", rotulo: "Cliente" },
+        { coluna: "CPFCNPJ", rotulo: "CPF/CNPJ" },
+        { coluna: "CODIGOVENDEDOR", rotulo: "Vendedor" },
+        { coluna: "DATAPEDIDO", rotulo: "Data do pedido" },
+      ],
+      status: [
+        { coluna: "LIBERADO", rotulo: "Liberado", valores: { S: { texto: "Sim", cor: "verde" }, N: { texto: "Não", cor: "amarelo" } } },
+        { coluna: "IMPORTADO", rotulo: "Importado", valores: { S: { texto: "Sim", cor: "verde" }, N: { texto: "Não", cor: "amarelo" } } },
+        { coluna: "CLIENTERETIRA", rotulo: "Cliente retira", valores: { S: { texto: "Sim", cor: "azul" }, N: { texto: "Não", cor: "cinza" } } },
+      ],
+      indicadores: [
+        {
+          coluna: "IMPORTADO",
+          rotulo: "Importação para o Autcom",
+          valores: { S: "Importado", N: "Não importado" },
+          cores: { S: "verde", N: "amarelo" },
+          detalhes: [
+            { coluna: "DATAIMPORTACAO", rotulo: "Em", hora: "HORAIMPORTACAO" },
+            { coluna: "STATUSIMP", rotulo: "Status" },
+            { coluna: "TENTATIVASGRAVACAO", rotulo: "Tentativas de gravação" },
+          ],
+        },
+        {
+          coluna: "LIBPOK",
+          rotulo: "Liberação (LIBPOK)",
+          valores: SIM_NAO,
+          cores: { S: "verde", N: "vermelho" },
+          detalhes: [
+            { coluna: "LIBPOKOPERADOR", rotulo: "Operador" },
+            { coluna: "LIBPOKMOTIVO", rotulo: "Motivo" },
+          ],
+        },
+        { coluna: "MOTIVOAUTORIZACAO", rotulo: "Motivo da autorização", cor: "amarelo", ocultarVazio: true, largo: true },
+      ],
+      destaques: [
+        { coluna: "TOTALBRUTO", rotulo: "Total bruto", formato: "moeda" },
+        { coluna: "TOTALLIQUIDO", rotulo: "Total líquido", formato: "moeda" },
+        { coluna: "TOTALBONIFICACAO", rotulo: "Bonificação", formato: "moeda" },
+        { coluna: "DESCONTOGERAL", rotulo: "Desconto geral", formato: "moeda" },
+        { coluna: "VALORFRETE", rotulo: "Frete", formato: "moeda" },
+      ],
+      secoes: [
+        {
+          titulo: "Identificação",
+          campos: [
+            { coluna: "NUMEROPEDIDO", rotulo: "Nº do pedido (vira o FGO_NUMPOK)" },
+            { coluna: "DATAPEDIDO", rotulo: "Data do pedido" },
+            { coluna: "DATAINCLUSAO", rotulo: "Inclusão no banco" },
+            { coluna: "CODIGOEMPRESA", rotulo: "Empresa" },
+            { coluna: "CODIGOCLIENTE", rotulo: "Cliente" },
+            { coluna: "CPFCNPJ", rotulo: "CPF/CNPJ" },
+            { coluna: "CODIGOVENDEDOR", rotulo: "Vendedor" },
+            { coluna: "CODORIGEM", rotulo: "Origem" },
+          ],
+        },
+        {
+          titulo: "Condições comerciais",
+          campos: [
+            { coluna: "CODTIPOPEDIDO", rotulo: "Tipo de pedido" },
+            { coluna: "CODCONDPGTO", rotulo: "Condição de pagamento" },
+            { coluna: "CODFORMAPGTO", rotulo: "Forma de pagamento" },
+            { coluna: "PRAZOSFLEXIVEIS", rotulo: "Prazos flexíveis" },
+            { coluna: "CODTABELAPRECO", rotulo: "Tabela de preço" },
+            { coluna: "ESPECIE", rotulo: "Espécie" },
+            { coluna: "ORDEMCOMPRA", rotulo: "Ordem de compra" },
+            { coluna: "NUMPEDCOMPRA", rotulo: "Pedido de compra do cliente" },
+            { coluna: "DATAFATURAMENTO", rotulo: "Data para faturamento" },
+            { coluna: "DATAENTREGA", rotulo: "Data de entrega" },
+            { coluna: "DATAPREVISAO", rotulo: "Previsão" },
+          ],
+        },
+        {
+          titulo: "Frete",
+          campos: [
+            { coluna: "TIPOFRETE", rotulo: "Tipo de frete" },
+            { coluna: "CODTRANSPORTADORA", rotulo: "Transportadora" },
+            { coluna: "CODTRANSPORTADORA2", rotulo: "Transportadora 2" },
+            { coluna: "VALORFRETE", rotulo: "Valor do frete", formato: "moeda" },
+            { coluna: "CLIENTERETIRA", rotulo: "Cliente retira", valores: SIM_NAO },
+            { coluna: "CODIGOROTA", rotulo: "Rota" },
+          ],
+        },
+        {
+          titulo: "Valores, descontos e flex",
+          campos: [
+            { coluna: "TOTALBRUTO", rotulo: "Total bruto", formato: "moeda" },
+            { coluna: "TOTALLIQUIDO", rotulo: "Total líquido", formato: "moeda" },
+            { coluna: "TOTALBONIFICACAO", rotulo: "Bonificação", formato: "moeda" },
+            { coluna: "DESCONTOGERAL", rotulo: "Desconto geral", formato: "moeda" },
+            { coluna: "DESCONTOESPECIAL", rotulo: "Desconto especial", formato: "moeda" },
+            { coluna: "DESPESASOPERACIONAIS", rotulo: "Despesas operacionais", formato: "moeda" },
+            { coluna: "FATORFLEX", rotulo: "Fator flex" },
+            { coluna: "VALORFLEX", rotulo: "Valor flex", formato: "moeda" },
+          ],
+        },
+        {
+          titulo: "Observações",
+          campos: [
+            { coluna: "OBSERVACAO1", rotulo: "Observação 1", largo: true },
+            { coluna: "OBSERVACAO2", rotulo: "Observação 2", largo: true },
+            { coluna: "EMAILCOPIAPEDIDO", rotulo: "E-mail para cópia do pedido", largo: true },
+          ],
+        },
+        {
+          titulo: "Importação",
+          campos: [
+            { coluna: "LIBERADO", rotulo: "Liberado", valores: SIM_NAO },
+            { coluna: "IMPORTADO", rotulo: "Importado", valores: SIM_NAO },
+            { coluna: "DATAIMPORTACAO", rotulo: "Importado em", hora: "HORAIMPORTACAO" },
+            { coluna: "STATUSIMP", rotulo: "Status da importação" },
+            { coluna: "TENTATIVASGRAVACAO", rotulo: "Tentativas de gravação" },
+            { coluna: "LIBPOK", rotulo: "LIBPOK", valores: SIM_NAO },
+            { coluna: "LIBPOKOPERADOR", rotulo: "Operador LIBPOK" },
+            { coluna: "LIBPOKMOTIVO", rotulo: "Motivo LIBPOK", largo: true },
+            { coluna: "OPEBAI", rotulo: "Operador da baixa" },
+            { coluna: "MOTIVOAUTORIZACAO", rotulo: "Motivo da autorização", largo: true },
+          ],
+        },
+        {
+          titulo: "Visita",
+          campos: [
+            { coluna: "HORAINICIAL", rotulo: "Hora inicial" },
+            { coluna: "HORAFINAL", rotulo: "Hora final" },
+            { coluna: "CODPROFISSIONAL", rotulo: "Profissional" },
+            { coluna: "CODTIPOATENDIMENTO", rotulo: "Tipo de atendimento" },
+            { coluna: "VENDACOMABASTECIMENTO", rotulo: "Venda com abastecimento", valores: SIM_NAO },
+          ],
+        },
+        {
+          titulo: "Senhas de liberação",
+          recolhida: true,
+          campos: [
+            { coluna: "SENHAAUTORIZACAO", rotulo: "Autorização" },
+            { coluna: "SENHADESCONTOITENS", rotulo: "Desconto nos itens" },
+            { coluna: "SENHADESCONTOTOTAL", rotulo: "Desconto total" },
+            { coluna: "SENHADESCESPEXCEDIDO", rotulo: "Desconto especial excedido" },
+            { coluna: "SENHAVERBAINSUFICIENTE", rotulo: "Verba insuficiente" },
+            { coluna: "SENHALIMITECREDITO", rotulo: "Limite de crédito" },
+            { coluna: "SENHATITULOPROTESTOCHEQUEDEV", rotulo: "Título protestado / cheque devolvido" },
+            { coluna: "SENHAVALORMINBON", rotulo: "Valor mínimo de bonificação" },
+            { coluna: "SENHAPERCMINBON", rotulo: "Percentual mínimo de bonificação" },
+            { coluna: "SENHAVALORMINIMOPEDIDO", rotulo: "Valor mínimo do pedido" },
+            { coluna: "SENHAVALORMINIMOPARC", rotulo: "Valor mínimo da parcela" },
+            { coluna: "SENHAMARGEM", rotulo: "Margem" },
+          ],
+        },
+        {
+          titulo: "GPS",
+          recolhida: true,
+          noFim: true,
+          campos: [
+            { coluna: "LATITUDE", rotulo: "Latitude" },
+            { coluna: "LONGITUDE", rotulo: "Longitude" },
+            { coluna: "RAIO", rotulo: "Raio" },
+            { coluna: "PRECISAO", rotulo: "Precisão" },
+            { coluna: "ALTITUDE", rotulo: "Altitude" },
+            { coluna: "VELOCIDADE", rotulo: "Velocidade" },
+            { coluna: "STATUSGPS", rotulo: "Status do GPS" },
+            { coluna: "PROVEDOR", rotulo: "Provedor" },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // itens do pedido do Força de Vendas; o valor do item é QTDEVENDA × PRECOFINAL (não há coluna de total)
+    id: "FSPEDIDOITENS",
+    nome: "Força de Vendas – Itens do pedido",
+    assinatura: ["NUMEROPEDIDO", "CODIGOPRODUTO", "QTDEVENDA", "PRECOFINAL"],
+    colunasPadrao: [
+      "NUMEROPEDIDO", "CODIGOPRODUTO", "QTDEVENDA", "PRECOTABELA", "DESCONTO", "PRECOVENDA",
+      "DESCONTOPEDIDO", "DESCONTOESPECIAL", "PRECOFINAL", "TIPO", "PROMOCAO", "CODIGOEMPRESA", "OBSERVACAO",
+    ],
+    colunasFixas: ["CODIGOPRODUTO"],
+    colunaTitulo: "CODIGOPRODUTO",
+    // chave primária: pedido + produto + tipo + sequência do produto especial
+    chave: "NUMEROPEDIDO",
+    chaveExtras: ["CODIGOPRODUTO", "TIPO", "SEQPRODUTOESP"],
+    totais: ["QTDEVENDA"],
+    graficoSugerido: { modo: "soma", categoria: "CODIGOPRODUTO", valor: "QTDEVENDA" },
+    rotulosInversos: { FSPEDIDOCAB: "Pedido (cabeçalho)" },
+    relacoes: [
+      // a CADITE não traz no JOIN dela todos os pedidos do Força de Vendas com o item
+      { perfil: "CADITE", colunaOrigem: "CODIGOPRODUTO", colunaDestino: "ITE_CODITE", rotulo: "Cadastro do item", inversoForaDoJoin: true },
+    ],
+  },
   {
     // HUBCitel (banco do HUB, não do ERP): cabeçalho do pedido, pelo order_id sem prefixo
     id: "HUB_PEDIDOS",

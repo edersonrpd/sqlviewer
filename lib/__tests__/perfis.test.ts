@@ -72,7 +72,7 @@ describe("chaves de relação", () => {
 
 describe("ligacoesDoPerfil", () => {
   it("FATGOR enxerga as relações que declarou", () => {
-    expect(ligacoesDoPerfil("FATGOR").map((l) => l.perfilDestino)).toEqual(["FATDOR", "EXTGOR", "CADCLI", "MOVCAR", "HUBCIT_INFPED", "HUBCIT_LOGPED", "LOGNFE", "ADTCLI", "FATAUT", "HUB_PEDIDOS"]);
+    expect(ligacoesDoPerfil("FATGOR").map((l) => l.perfilDestino)).toEqual(["FATDOR", "EXTGOR", "CADCLI", "MOVCAR", "HUBCIT_INFPED", "HUBCIT_LOGPED", "FSPEDIDOCAB", "LOGNFE", "ADTCLI", "FATAUT", "HUB_PEDIDOS"]);
   });
 
   it("a relação vale no sentido inverso", () => {
@@ -130,6 +130,15 @@ describe("ligacoesDoPerfil", () => {
         rotulo: "Usado em estruturas",
         foraDoJoin: true,
         vazioNormal: "Não é componente de nenhuma estrutura",
+      },
+      // pedidos do Força de Vendas com o item: só consulta avulsa, fora do JOIN do produto
+      {
+        perfilDestino: "FSPEDIDOITENS",
+        colunaOrigem: "ITE_CODITE",
+        colunaDestino: "CODIGOPRODUTO",
+        extras: [],
+        rotulo: "Pedidos do Força de Vendas com o item",
+        foraDoJoin: true,
       },
     ]);
   });

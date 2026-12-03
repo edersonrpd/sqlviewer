@@ -125,7 +125,11 @@ export function sqlJoinPor(
     const a = juntar(l.perfilDestino, l.colunaDestino, "t0", l.colunaOrigem, l.extras);
     // desce um nível pelas relações declaradas na tabela ligada (ex.: FATGOR → FATDOR → CADITE);
     // só quando a ligação também desce, para não subir de volta e puxar tudo do pai
-    if (fixas || !perfil.relacoes?.some((r) => r.perfil === l.perfilDestino)) return;
+    // (a não ser que a relação inversa peça, ex.: Força de Vendas → FATGOR → itens, NF-e…)
+    const desce =
+      perfil.relacoes?.some((r) => r.perfil === l.perfilDestino) ||
+      buscarPerfil(l.perfilDestino)?.relacoes?.some((r) => r.perfil === perfil.id && r.inversoDesceNoJoin);
+    if (fixas || !desce) return;
     for (const r of buscarPerfil(l.perfilDestino)?.relacoes ?? []) {
       if (r.foraDoJoin || incluidos.has(r.perfil) || outroBanco(l.perfilDestino, r.perfil)) continue;
       incluidos.add(r.perfil);
