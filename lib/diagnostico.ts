@@ -549,6 +549,141 @@ const REGRAS_FATAUT: Regra[] = [
   },
 ];
 
+/* ------------------------------------------- Força de Vendas (FSPEDIDOCAB) */
+
+/** Itens do pedido do Força de Vendas com o valor (QTDEVENDA × PRECOFINAL). */
+function itensFv(c: Contexto, r: Relacao) {
+  return r.linhas.map((i) => {
+    const q = Number(c.valorEm(r, i, "QTDEVENDA")) || 0;
+    const preco = Number(c.valorEm(r, i, "PRECOFINAL") ?? c.valorEm(r, i, "PRECOVENDA")) || 0;
+    return { codigo: c.valorEm(r, i, "CODIGOPRODUTO") ?? "", qtd: q, valor: q * preco, descricao: "" };
+  });
+}
+
+const REGRAS_FSPEDIDOCAB: Regra[] = [
+  // importação: o pedido importado vira a FATGOR com FGO_NUMPOK = NUMEROPEDIDO
+  (c) => {
+    const numero = c.texto("NUMEROPEDIDO");
+    const importado = c.texto("IMPORTADO") === "S";
+    const r = c.relacionado("FATGOR");
+    const quando = c.texto("DATAIMPORTACAO");
+    const em = quando ? ` em ${formatarData(quando)}${c.texto("HORAIMPORTACAO") ? ` ${c.texto("HORAIMPORTACAO")}` : ""}` : "";
+    if (r && r.linhas.length > 0) {
+      const i = r.linhas[0];
+      const pedido = `Pedido ${c.valorEm(r, i, "FGO_NUMDOC") ?? ""} na FATGOR (AUTOINCREM ${c.valorEm(r, i, "AUTOINCREM") ?? "—"})`;
+      if (r.linhas.length > 1)
+        return { nivel: "alerta", titulo: `${r.linhas.length} pedidos na FATGOR com o NUMPOK ${numero}`, detalhe: "O pedido do Força de Vendas pode ter sido importado em duplicidade." };
+      return importado
+        ? { nivel: "ok", titulo: `Importado${em}`, detalhe: pedido }
+        : { nivel: "alerta", titulo: "Pedido está na FATGOR, mas IMPORTADO não é S", detalhe: pedido };
+    }
+    if (importado) {
+      if (!r) return { pendente: "Pedido no Autcom (FATGOR)" };
+      return {
+        nivel: "erro",
+        titulo: `Marcado como importado${em}, mas não há FATGOR com FGO_NUMPOK = ${numero}`,
+        detalhe: "O pedido pode ter sido excluído no Autcom ou a gravação falhou depois de marcar a importação.",
+      };
+    }
+    // ainda não importado: por quê?
+    const tentativas = c.numero("TENTATIVASGRAVACAO") ?? 0;
+    const detalhe = [
+      c.texto("STATUSIMP") ? `STATUSIMP: ${c.texto("STATUSIMP")}` : null,
+      tentativas > 0 ? `TENTATIVASGRAVACAO: ${tentativas}` : null,
+      c.texto("LIBPOKMOTIVO") ? `Motivo LIBPOK: ${c.texto("LIBPOKMOTIVO")}` : null,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    if (c.texto("LIBERADO") !== "S")
+      return { nivel: "info", titulo: "Pedido não liberado no Força de Vendas (LIBERADO ≠ S): ainda não é importado", ...(detalhe ? { detalhe } : {}) };
+    if (c.texto("LIBPOK") === "N")
+      return {
+        nivel: "alerta",
+        titulo: `Pedido bloqueado para importação (LIBPOK = N)${c.texto("LIBPOKOPERADOR") ? ` pelo operador ${c.texto("LIBPOKOPERADOR")}` : ""}`,
+        ...(detalhe ? { detalhe } : {}),
+      };
+    // 1 tentativa é o normal (o pedido importado de primeira também fica com 1)
+    if (tentativas > 1) return { nivel: "erro", titulo: `Importação tentou gravar ${tentativas} vezes e não concluiu`, ...(detalhe ? { detalhe } : {}) };
+    const incluido = dataDoBanco(c.texto("DATAINCLUSAO"));
+    const tempo = incluido ? decorrido(incluido, c.agora) : null;
+    return {
+      nivel: tempo && tempo.horas >= 1 ? "alerta" : "info",
+      titulo: `Aguardando importação${tempo ? ` há ${tempo.texto}` : ""}`,
+      ...(detalhe ? { detalhe } : {}),
+    };
+  },
+
+  // itens × total do pedido
+  (c) => {
+    const r = c.relacionado("FSPEDIDOITENS");
+    if (!r) return { pendente: "Itens (FSPEDIDOITENS)" };
+    if (r.linhas.length === 0) return { nivel: "erro", titulo: "Pedido sem itens na FSPEDIDOITENS" };
+    const soma = itensFv(c, r).reduce((s, i) => s + i.valor, 0);
+    const liquido = c.numero("TOTALLIQUIDO");
+    if (liquido === null) return null;
+    const bonif = c.numero("TOTALBONIFICACAO") ?? 0;
+    if (iguais(soma, liquido)) return { nivel: "ok", titulo: `${r.linhas.length} item(ns) somam ${brl(soma)}, igual ao total líquido` };
+    if (bonif && iguais(soma, liquido + bonif))
+      return { nivel: "ok", titulo: `${r.linhas.length} item(ns) somam ${brl(soma)}, igual ao total líquido mais a bonificação (${brl(bonif)})` };
+    return {
+      nivel: "alerta",
+      titulo: "Soma dos itens diferente do total líquido",
+      detalhe: `Itens (QTDEVENDA × PRECOFINAL): ${brl(soma)} · Total líquido (TOTALLIQUIDO): ${brl(liquido)} · diferença ${brl(soma - liquido)}`,
+    };
+  },
+
+  // itens do Força de Vendas × itens do pedido importado (FATDOR)
+  (c) => {
+    const fv = c.relacionado("FSPEDIDOITENS");
+    const ped = c.relacionado("FATGOR");
+    if (!fv || fv.linhas.length === 0 || !ped || ped.linhas.length !== 1) return null;
+    const r = c.linhasEm("FATDOR", "FDO_SEQGER", c.valorEm(ped, ped.linhas[0], "AUTOINCREM"));
+    if (!r) return { pendente: "Itens do pedido importado (FATDOR)" };
+    if (r.linhas.length === 0) return { nivel: "erro", titulo: "Pedido importado sem itens na FATDOR" };
+    const doFv = somarPorCodigo(itensFv(c, fv));
+    const doPedido = somarPorCodigo(
+      r.linhas.map((i) => ({
+        codigo: c.valorEm(r, i, "FDO_CODITE") ?? "",
+        qtd: Number(c.valorEm(r, i, "FDO_QTDITE")) || 0,
+        valor: Number(c.valorEm(r, i, "FDO_TOTITE")) || 0,
+        descricao: c.valorEm(r, i, "FDO_DESCRI") ?? "",
+      })),
+    );
+    const diferencas: string[] = [];
+    for (const [k, f] of doFv) {
+      const p = doPedido.get(k);
+      if (!p) diferencas.push(`Item ${k} do Força de Vendas não está na FATDOR`);
+      else if (!iguais(p.qtd, f.qtd)) diferencas.push(`Item ${k}: quantidade ${qtd(f.qtd)} no Força de Vendas, ${qtd(p.qtd)} na FATDOR`);
+      else if (!iguais(p.valor, f.valor)) diferencas.push(`Item ${k}: valor ${brl(f.valor)} no Força de Vendas, ${brl(p.valor)} na FATDOR`);
+    }
+    for (const [k, p] of doPedido) if (!doFv.has(k)) diferencas.push(`Item ${k} (${p.descricao || "sem descrição"}) está na FATDOR, mas não no Força de Vendas`);
+    if (diferencas.length === 0) return { nivel: "ok", titulo: `${doFv.size} item(ns) iguais aos da FATDOR (código, quantidade e valor)` };
+    return {
+      nivel: "alerta",
+      titulo: `Itens do Força de Vendas diferentes do pedido importado (${diferencas.length})`,
+      detalhe: diferencas.slice(0, 6).join(" · ") + (diferencas.length > 6 ? ` · e mais ${diferencas.length - 6}` : ""),
+    };
+  },
+
+  // cliente do Força de Vendas × pedido importado e cadastro
+  (c) => {
+    const ped = c.relacionado("FATGOR");
+    const cliente = c.texto("CODIGOCLIENTE");
+    const diferencas: string[] = [];
+    if (ped && ped.linhas.length === 1) {
+      const doPedido = c.valorEm(ped, ped.linhas[0], "FGO_CODCLI");
+      if (cliente && doPedido && cliente !== doPedido) diferencas.push(`Cliente ${cliente} no Força de Vendas, ${doPedido} na FATGOR (FGO_CODCLI)`);
+    }
+    const cad = c.linhasEm("CADCLI", "CLI_CODCLI", cliente);
+    const doc = cad && cad.linhas.length ? c.valorEm(cad, cad.linhas[0], "CLI_C_G_C_") : null;
+    const [a, b] = [digitos(c.texto("CPFCNPJ")), digitos(doc)];
+    if (a && b && a !== b) diferencas.push(`CPF/CNPJ ${c.texto("CPFCNPJ")} no Força de Vendas, ${doc} no cadastro (CLI_C_G_C_)`);
+    if (diferencas.length > 0) return { nivel: "alerta", titulo: "Cliente do Força de Vendas diferente do Autcom", detalhe: diferencas.join(" · ") };
+    return null;
+  },
+];
+
+REGRAS.FSPEDIDOCAB = REGRAS_FSPEDIDOCAB;
 REGRAS.LOGNFE = REGRAS_LOGNFE;
 REGRAS.CADITE = REGRAS_CADITE;
 REGRAS.FATAUT = REGRAS_FATAUT;

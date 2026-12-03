@@ -98,7 +98,7 @@ describe("montar consulta", () => {
 
   it("JOIN completo do pedido pelo número do documento", () => {
     const sql = montarConsulta(busca("pedido"), ["000001000001"], true)!;
-    expect(sql.match(/>>\w+/g)).toEqual([">>FATGOR", ">>FATDOR", ">>CADITE", ">>GERMAT", ">>EXTGOR", ">>CADCLI", ">>MOVCAR", ">>HUBCIT_INFPED", ">>HUBCIT_INFPED_AUX", ">>HUBCIT_LOGPED", ">>LOGNFE", ">>XMLNFE", ">>ADTCLI", ">>FATAUT"]);
+    expect(sql.match(/>>\w+/g)).toEqual([">>FATGOR", ">>FATDOR", ">>CADITE", ">>GERMAT", ">>EXTGOR", ">>CADCLI", ">>MOVCAR", ">>HUBCIT_INFPED", ">>HUBCIT_INFPED_AUX", ">>HUBCIT_LOGPED", ">>FSPEDIDOCAB", ">>FSPEDIDOITENS", ">>LOGNFE", ">>XMLNFE", ">>ADTCLI", ">>FATAUT"]);
     expect(sql.endsWith(" WHERE t0.FGO_NUMDOC = '000001000001';")).toBe(true);
   });
 

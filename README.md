@@ -156,6 +156,10 @@ Também há diagnóstico na Tela destas tabelas:
 | FATAUT | Situação na fila | — | erro do robô na última mensagem; sem fatura há mais de 24 h (a espera por data de coleta é só informativa); fatura com NF-e rejeitada |
 | FATAUT | Robô repetindo | — | a mesma mensagem 10 vezes ou mais |
 | FATAUT | Pedido | FATGOR | pedido da fila não encontrado, ou fatura da fila diferente da do pedido |
+| FSPEDIDOCAB | Importação | FATGOR | marcado como importado sem FATGOR com o NUMPOK (ou com mais de uma); não importado: não liberado, `LIBPOK` = N, 2 ou mais tentativas de gravação, aguardando há 1 h ou mais |
+| FSPEDIDOCAB | Itens × total | FSPEDIDOITENS | pedido sem itens, ou soma de `QTDEVENDA` × `PRECOFINAL` ≠ `TOTALLIQUIDO` (com ou sem a bonificação) |
+| FSPEDIDOCAB | Itens × pedido importado | FATGOR, FATDOR | item faltando ou a mais, quantidade ou valor diferente (código sem zeros à esquerda) |
+| FSPEDIDOCAB | Cliente | FATGOR, CADCLI | `CODIGOCLIENTE` ≠ `FGO_CODCLI`, ou `CPFCNPJ` ≠ `CLI_C_G_C_` |
 
 Com vários pedidos colados, o painel **Diagnóstico de todos** (na coluna de ações da Tela)
 roda as verificações em todos os registros filtrados: lista os que têm erro ou alerta (clique
@@ -191,6 +195,17 @@ devolve achados. Para criar uma regra nova, copie uma existente e acrescente um 
   O JOIN do pedido (FATGOR) já traz as duas. Na Tela do item aparecem os componentes (ou
   "Não é KIT") e a visão Valores confere se a soma de `INF_TOTITE` e de `INF_VALTAX` (tarifa)
   dos componentes fecha com o item (na tarifa, poucos centavos costumam ser arredondamento do rateio).
+- **Pedido do Força de Vendas** (app de terceiros, `FSPEDIDOCAB` + `FSPEDIDOITENS`, no banco do ERP):
+  o pedido digitado pelo vendedor cai nessas tabelas e, quando importado (`IMPORTADO` = S), vira a
+  FATGOR com `FGO_NUMPOK` = `NUMEROPEDIDO` (ex.: `AC_179631108144524-004`); não passa pelas
+  tabelas `HUBCIT_*`. No **Montar consulta**, grupo **Força de Vendas**: **Pedido** (pelo
+  `NUMEROPEDIDO`; o JOIN traz os itens, o cadastro dos produtos e, pela FATGOR, o resto do fluxo:
+  FATDOR, NF-e, FATAUT, adiantamentos…) e **Itens** (pelo código do produto, com o cabeçalho de
+  cada pedido). O JOIN da FATGOR também traz o pedido do Força de Vendas e os itens dele. Na Tela
+  do pedido do Força de Vendas, o **Diagnóstico** confere: importado sem FATGOR (ou mais de uma),
+  por que ainda não foi importado (não liberado, `LIBPOK` = N, várias tentativas de gravação ou há
+  quanto tempo espera), soma dos itens (`QTDEVENDA` × `PRECOFINAL`) × `TOTALLIQUIDO`, itens × FATDOR
+  (código, quantidade e valor) e cliente/CPF-CNPJ × FATGOR e cadastro.
 - **Pedido no Autcom × pedido no HUBCitel**: o pedido integrado no Autcom tem o número do
   marketplace com prefixo (`FGO_NUMPOK` = `MLB_SHML…`, `AMZ_…`, `MGL_…`, `SHP_…`, `IFD_…`); no
   HUB, o `order_id` fica sem ele. As duas tabelas se ligam convertendo o número para o formato
