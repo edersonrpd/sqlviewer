@@ -732,8 +732,6 @@ const REGRAS_FSPEDIDOCAB: Regra[] = [
 ];
 
 REGRAS.FSPEDIDOCAB = REGRAS_FSPEDIDOCAB;
-// resultado da busca "Tempo dos pedidos": o "Diagnóstico de todos" lista os demorados
-REGRAS.FSTEMPOS = [(c) => tempoDoPedido(c.texto("FIM_PEDIDO"), c.texto("DATAINCLUSAO"), c.texto("IMPORTACAO"))];
 REGRAS.LOGNFE = REGRAS_LOGNFE;
 REGRAS.CADITE = REGRAS_CADITE;
 REGRAS.FATAUT = REGRAS_FATAUT;

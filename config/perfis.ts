@@ -1093,11 +1093,8 @@ export type BuscaRapida = {
   juntarBlocosDeDigitos?: boolean;
   /** segundo campo, opcional, que entra no WHERE com AND (ex.: domínio do cliente no HUB) */
   filtroExtra?: { coluna: string; rotulo: string; exemplo: string };
-  /**
-   * consulta própria no lugar do JOIN pelas relações (ex.: "estrutura": KIT + componentes + cadastro e
-   * preços de cada um; "tempos": tempo de cada pedido do Força de Vendas nas datas digitadas)
-   */
-  consulta?: "estrutura" | "tempos";
+  /** consulta própria no lugar do JOIN pelas relações (ex.: "estrutura": KIT + componentes + cadastro e preços de cada um) */
+  consulta?: "estrutura";
   /**
    * no JOIN, colunas de uma tabela repetidas na aba de outra (para filtrar/ordenar ali);
    * padrão: na aba da tabela principal, ou na de `para`
@@ -1181,17 +1178,6 @@ export const BUSCAS_RAPIDAS: BuscaRapida[] = [
   // Força de Vendas (app de terceiros): o pedido cai na FSPEDIDOCAB/FSPEDIDOITENS e, ao ser importado,
   // vira a FATGOR com FGO_NUMPOK = NUMEROPEDIDO; o JOIN traz também o pedido do Autcom e o resto do fluxo
   { id: "fspedido", grupo: "Força de Vendas", rotulo: "Força de Vendas – Pedido", perfil: "FSPEDIDOCAB", coluna: "NUMEROPEDIDO", exemplo: "AC_179631108144524-004" },
-  // quanto cada pedido levou: fim no app → banco (DATAINCLUSAO) → importação, mais demorados primeiro
-  {
-    id: "fstempos",
-    grupo: "Força de Vendas",
-    rotulo: "Força de Vendas – Tempo dos pedidos (data)",
-    perfil: "FSTEMPOS",
-    coluna: "DATAPEDIDO",
-    exemplo: "03/12/2026",
-    filtroExtra: { coluna: "CODIGOVENDEDOR", rotulo: "Vendedor", exemplo: "006" },
-    consulta: "tempos",
-  },
   // pedidos do Força de Vendas com o item, com o cabeçalho de cada pedido
   {
     id: "fsitem",
@@ -2170,38 +2156,6 @@ export const PERFIS: Perfil[] = [
       // a CADITE não traz no JOIN dela todos os pedidos do Força de Vendas com o item
       { perfil: "CADITE", colunaOrigem: "CODIGOPRODUTO", colunaDestino: "ITE_CODITE", rotulo: "Cadastro do item", inversoForaDoJoin: true },
     ],
-  },
-  {
-    // resultado da busca "Força de Vendas – Tempo dos pedidos" (não é tabela: SELECT sobre a FSPEDIDOCAB)
-    id: "FSTEMPOS",
-    nome: "Força de Vendas – Tempo dos pedidos",
-    assinatura: ["NUMEROPEDIDO", "FIM_PEDIDO", "ATE_IMPORTACAO", "DEMORA_TOTAL"],
-    colunasFixas: ["NUMEROPEDIDO"],
-    colunaTitulo: "NUMEROPEDIDO",
-    graficoSugerido: { modo: "contagem", categoria: "CODIGOVENDEDOR" },
-    tela: {
-      titulo: "Tempo do pedido",
-      subtitulo: [
-        { coluna: "CODIGOVENDEDOR", rotulo: "Vendedor" },
-        { coluna: "IMPORTADO", rotulo: "Importado", valores: SIM_NAO },
-      ],
-      destaques: [
-        { coluna: "ATE_INCLUSAO", rotulo: "App → banco" },
-        { coluna: "ATE_IMPORTACAO", rotulo: "Banco → importação" },
-        { coluna: "DEMORA_TOTAL", rotulo: "Total" },
-      ],
-      secoes: [
-        {
-          titulo: "Horários",
-          campos: [
-            { coluna: "FIM_PEDIDO", rotulo: "Finalizado no app (DATAPEDIDO + HORAFINAL)" },
-            { coluna: "DATAINCLUSAO", rotulo: "Recebido no banco (DATAINCLUSAO)" },
-            { coluna: "IMPORTACAO", rotulo: "Importado (DATAIMPORTACAO + HORAIMPORTACAO)" },
-            { coluna: "DEMORA_MIN", rotulo: "Total em minutos" },
-          ],
-        },
-      ],
-    },
   },
   {
     // HUBCitel (banco do HUB, não do ERP): cabeçalho do pedido, pelo order_id sem prefixo

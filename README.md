@@ -211,9 +211,7 @@ devolve achados. Para criar uma regra nova, copie uma existente e acrescente um 
   gravada sem separadores: `122400` = 12:24:00) até chegar ao banco (`DATAINCLUSAO`) e até ser
   importado (`DATAIMPORTACAO` + `HORAIMPORTACAO`); vira alerta com 30 min ou mais até o banco
   (aparelho sem internet/sem sincronizar) ou 15 min ou mais até a importação (`LIMITES_TEMPO_FV`,
-  em `lib/diagnostico.ts`). A busca **Força de Vendas – Tempo dos pedidos (data)** lista todos os
-  pedidos das datas (vendedor opcional), dos mais demorados aos não importados; ao colar, o
-  **Diagnóstico de todos** aponta os demorados.
+  em `lib/diagnostico.ts`). Com vários pedidos colados, o **Diagnóstico de todos** aponta os demorados.
 - **Pedido no Autcom × pedido no HUBCitel**: o pedido integrado no Autcom tem o número do
   marketplace com prefixo (`FGO_NUMPOK` = `MLB_SHML…`, `AMZ_…`, `MGL_…`, `SHP_…`, `IFD_…`); no
   HUB, o `order_id` fica sem ele. As duas tabelas se ligam convertendo o número para o formato
