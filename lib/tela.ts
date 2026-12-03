@@ -3,6 +3,7 @@ import { decodificarChave, descreverChave } from "./chaveAcesso";
 import { textoResumoLog } from "./logs";
 import { colunaDestaque } from "./destaque";
 import { formatarValor } from "./formatacao";
+import { horaCompacta } from "./forcaVendas";
 import { literalSql } from "./sql";
 import type { Coluna, ResultadoParse, Valor } from "./tipos";
 
@@ -107,11 +108,13 @@ export function montarCampo(dados: ResultadoParse, linha: Valor[], j: number, de
     // log do robô: mensagens repetidas agrupadas (o original completo continua no "copiar")
     else if (def?.formato === "log") texto = textoResumoLog(raw) ?? formatarValor(raw, col.tipo);
     else if (def?.formato === "json") texto = jsonIndentado(raw) ?? formatarValor(raw, col.tipo);
+    else if (def?.formato === "horaCompacta") texto = horaCompacta(raw) ?? "";
     else texto = formatarValor(raw, col.tipo);
   }
   if (def?.hora) {
     const jh = dados.colunas.findIndex((c) => c.nome === def.hora);
-    const h = jh >= 0 ? linha[jh] : null;
+    // hora sem separadores ("121800", ex.: Força de Vendas) sai como 12:18:00
+    const h = jh >= 0 ? horaCompacta(linha[jh]) : null;
     if (h) texto = texto ? `${texto} ${h}` : h;
   }
   const vazio = raw === null || raw.trim() === "" || (numerico && ehZero(raw.trim()));
@@ -259,9 +262,10 @@ export function valorDeData(dados: ResultadoParse, linha: Valor[], j: number, jH
   const tipo = dados.colunas[j]?.tipo;
   const v = linha[j]?.trim();
   if ((tipo !== "data" && tipo !== "datahora") || !v || v.startsWith("0000")) return null;
-  if (tipo === "data" && jHora !== undefined && dados.colunas[jHora]?.tipo === "hora") {
-    const h = linha[jHora]?.trim();
-    if (h) return `${v} ${h}`;
+  if (tipo === "data" && jHora !== undefined) {
+    // coluna de hora, ou hora sem separadores gravada como texto ("121800")
+    const h = dados.colunas[jHora]?.tipo === "hora" ? linha[jHora]?.trim() : horaCompacta(linha[jHora]);
+    if (h && /^\d{2}:\d{2}(:\d{2})?$/.test(h)) return `${v} ${h}`;
   }
   return v;
 }
