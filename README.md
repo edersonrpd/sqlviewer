@@ -159,6 +159,7 @@ Também há diagnóstico na Tela destas tabelas:
 | FSPEDIDOCAB | Importação | FATGOR | marcado como importado sem FATGOR com o NUMPOK (ou com mais de uma); não importado: não liberado, `LIBPOK` = N, 2 ou mais tentativas de gravação, aguardando há 1 h ou mais |
 | FSPEDIDOCAB | Itens × total | FSPEDIDOITENS | pedido sem itens, ou soma de `QTDEVENDA` × `PRECOFINAL` ≠ `TOTALLIQUIDO` (com ou sem a bonificação) |
 | FSPEDIDOCAB | Itens × pedido importado | FATGOR, FATDOR | item faltando ou a mais, quantidade ou valor diferente (código sem zeros à esquerda) |
+| FSPEDIDOCAB | Tempo do pedido | — | 30 min ou mais do app até o banco, ou 15 min ou mais do banco até a importação (senão, só informa o tempo) |
 | FSPEDIDOCAB | Cliente | FATGOR, CADCLI | `CODIGOCLIENTE` ≠ `FGO_CODCLI`, ou `CPFCNPJ` ≠ `CLI_C_G_C_` |
 
 Com vários pedidos colados, o painel **Diagnóstico de todos** (na coluna de ações da Tela)
@@ -206,6 +207,13 @@ devolve achados. Para criar uma regra nova, copie uma existente e acrescente um 
   por que ainda não foi importado (não liberado, `LIBPOK` = N, várias tentativas de gravação ou há
   quanto tempo espera), soma dos itens (`QTDEVENDA` × `PRECOFINAL`) × `TOTALLIQUIDO`, itens × FATDOR
   (código, quantidade e valor) e cliente/CPF-CNPJ × FATGOR e cadastro.
+  **Tempo do pedido**: a Tela mostra quanto o pedido levou do fim no app (`DATAPEDIDO` + `HORAFINAL`,
+  gravada sem separadores: `122400` = 12:24:00) até chegar ao banco (`DATAINCLUSAO`) e até ser
+  importado (`DATAIMPORTACAO` + `HORAIMPORTACAO`); vira alerta com 30 min ou mais até o banco
+  (aparelho sem internet/sem sincronizar) ou 15 min ou mais até a importação (`LIMITES_TEMPO_FV`,
+  em `lib/diagnostico.ts`). A busca **Força de Vendas – Tempo dos pedidos (data)** lista todos os
+  pedidos das datas (vendedor opcional), dos mais demorados aos não importados; ao colar, o
+  **Diagnóstico de todos** aponta os demorados.
 - **Pedido no Autcom × pedido no HUBCitel**: o pedido integrado no Autcom tem o número do
   marketplace com prefixo (`FGO_NUMPOK` = `MLB_SHML…`, `AMZ_…`, `MGL_…`, `SHP_…`, `IFD_…`); no
   HUB, o `order_id` fica sem ele. As duas tabelas se ligam convertendo o número para o formato

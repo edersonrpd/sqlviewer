@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { diagnosticar } from "../diagnostico";
 import { estadoInicial, reducer } from "../estado";
 import { buscaRapida, montarConsulta } from "../montar";
+import { duracao, horaCompacta } from "../forcaVendas";
 import { parsearConsulta } from "../parser";
 import { relacionadosDoRegistro } from "../relacionados";
 import { montarTela } from "../tela";
@@ -87,10 +88,17 @@ describe("Força de Vendas (FSPEDIDOCAB × FSPEDIDOITENS)", () => {
     expect(sql).toContain("t1.DATAPEDIDO, t1.CODIGOCLIENTE, t1.CODIGOVENDEDOR, t1.IMPORTADO");
   });
 
-  it("Tela: etapas digitado → liberado → importado", () => {
+  it("Tela: etapas finalizado no app → recebido → liberado → importado, com a hora do app legível", () => {
     const t = montarTela(parsearConsulta(CAB), 0, buscarPerfil("FSPEDIDOCAB"));
     expect(t.titulo).toBe("Pedido Força de Vendas AC_179631108144524-004");
-    expect(t.etapas.map((e) => [e.rotulo, e.feito])).toEqual([["Digitado", true], ["Liberado", true], ["Importado", true]]);
+    expect(t.etapas.map((e) => [e.rotulo, e.feito, e.quando])).toEqual([
+      ["Finalizado no app", true, "2026-12-03 12:24:00"],
+      ["Recebido no banco", true, "2026-12-03 12:31:20"],
+      ["Liberado", true, null],
+      ["Importado", true, "2026-12-03 12:33:30"],
+    ]);
+    const visita = t.secoes.find((x) => x.titulo === "Visita")!;
+    expect(visita.campos.map((c) => c.texto)).toEqual(expect.arrayContaining(["12:18:00", "12:24:00"]));
   });
 
   it("liga cabeçalho, itens e o pedido importado na FATGOR", () => {
@@ -107,8 +115,13 @@ describe("Força de Vendas (FSPEDIDOCAB × FSPEDIDOITENS)", () => {
     const s = abrir(CAB, ITENS, FATGOR, fatdor("4"));
     const d = diagnosticar(s.abas[0], 0, s.abas);
     expect(d.pendentes).toEqual([]);
-    expect(d.achados.map((a) => a.nivel)).toEqual(["ok", "ok", "ok"]);
-    expect(d.achados.map((a) => a.titulo.replace(/\s/g, " "))).toEqual([
+    expect(d.achados.map((a) => a.nivel)).toEqual(["info", "ok", "ok", "ok"]);
+    expect(d.achados[0]).toEqual({
+      nivel: "info",
+      titulo: "Pedido levou 9 min 30 s do app até a importação",
+      detalhe: "Finalizado no app 12:24:00 → recebido no banco 12:31:20 (+7 min 20 s) → importado 12:33:30 (+2 min 10 s)",
+    });
+    expect(d.achados.slice(1).map((a) => a.titulo.replace(/\s/g, " "))).toEqual([
       "Importado em 03/12/2026 12:33:30",
       "9 item(ns) somam R$ 486,27, igual ao total líquido",
       "9 item(ns) iguais aos da FATDOR (código, quantidade e valor)",
@@ -146,5 +159,51 @@ describe("Força de Vendas (FSPEDIDOCAB × FSPEDIDOITENS)", () => {
     const texto = cab("N", "\\N", "\\N").replace(/"1",\\N,"2026-12-03 12:31:20"$/, '"3",\\N,"2026-12-03 12:31:20"');
     const s = abrir(texto);
     expect(diagnosticar(s.abas[0], 0, s.abas).achados[0]).toMatchObject({ nivel: "erro", titulo: "Importação tentou gravar 3 vezes e não concluiu" });
+  });
+});
+
+// resultado real da consulta de tempos (03/12/2026)
+const TEMPOS = [
+  '"NUMEROPEDIDO","CODIGOVENDEDOR","FIM_PEDIDO","DATAINCLUSAO","IMPORTACAO","ATE_INCLUSAO","ATE_IMPORTACAO","DEMORA_TOTAL"',
+  '"AC_179631986092321-004","006","2026-12-03 15:15:00","2026-12-03 16:16:15","2026-12-03 16:20:19","01:01:15","00:04:04","01:05:19"',
+  '"AC_179631523759721-004","006","2026-12-03 13:36:00","2026-12-03 13:46:23","2026-12-03 13:50:09","00:10:23","00:03:46","00:14:09"',
+  '"AC_179631108144524-004","003","2026-12-03 12:24:00","2026-12-03 12:31:20","2026-12-03 12:33:30","00:07:20","00:02:10","00:09:30"',
+].join("\n");
+
+describe("Força de Vendas: tempo dos pedidos", () => {
+  it("hora sem separadores e duração legível", () => {
+    expect(horaCompacta("121800")).toBe("12:18:00");
+    expect(horaCompacta("92400")).toBe("09:24:00");
+    expect(horaCompacta("12:33:30")).toBe("12:33:30");
+    expect(duracao(570)).toBe("9 min 30 s");
+    expect(duracao(3919)).toBe("1 h 05 min");
+    expect(duracao(45)).toBe("45 s");
+  });
+
+  it("busca por data (dd/mm/aaaa vira aaaa-mm-dd), com vendedor opcional", () => {
+    const b = buscaRapida("fstempos")!;
+    const sql = montarConsulta(b, ["03/12/2026"], true)!;
+    expect(sql).toContain("STR_TO_DATE(CONCAT(DATAPEDIDO, ' ', LPAD(HORAFINAL, 6, '0')), '%Y-%m-%d %H%i%s') AS FIM_PEDIDO");
+    expect(sql).toContain("WHERE DATAPEDIDO = '2026-12-03') T");
+    expect(sql).not.toContain(">>");
+    expect(montarConsulta(b, ["2026-12-02", "2026-12-03"], false, ["006"])).toContain(
+      "WHERE DATAPEDIDO IN ('2026-12-02', '2026-12-03')\n       AND CODIGOVENDEDOR = '006') T",
+    );
+  });
+
+  it("reconhece o resultado e aponta o pedido que demorou a chegar do aparelho", () => {
+    expect(perfilDe(TEMPOS)).toBe("FSTEMPOS");
+    const s = abrir(TEMPOS);
+    const [lento, normal] = [0, 2].map((i) => diagnosticar(s.abas[0], i, s.abas).achados);
+    expect(lento).toEqual([
+      expect.objectContaining({ nivel: "alerta", titulo: "Pedido levou 1 h 01 min do app até o banco" }),
+    ]);
+    expect(normal).toEqual([
+      {
+        nivel: "info",
+        titulo: "Pedido levou 9 min 30 s do app até a importação",
+        detalhe: "Finalizado no app 12:24:00 → recebido no banco 12:31:20 (+7 min 20 s) → importado 12:33:30 (+2 min 10 s)",
+      },
+    ]);
   });
 });

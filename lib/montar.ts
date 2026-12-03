@@ -1,4 +1,5 @@
 import { sqlEstrutura } from "./estrutura";
+import { dataIso, sqlTemposFv } from "./forcaVendas";
 import { BUSCAS_RAPIDAS, type BuscaRapida } from "@/config/perfis";
 import { condicaoValores, condicoesExtras, sqlJoinPor } from "./join";
 import { normalizarNumpok, removerPrefixoMarketplace } from "./marketplace";
@@ -25,6 +26,7 @@ export function buscaRapida(id: string): BuscaRapida | undefined {
 
 /** A busca tem JOIN disponível (o perfil tem relações)? */
 export function temJoin(b: BuscaRapida): boolean {
+  if (b.consulta === "tempos") return false;
   return sqlJoinPor(b.perfil, b.coluna, ["x"], undefined, [], [], b.joins) !== null;
 }
 
@@ -36,6 +38,8 @@ export function montarConsulta(b: BuscaRapida, valores: string[], comJoin: boole
   if (valores.length === 0) return null;
   valores = valoresDaBusca(b, valores);
   const filtros = b.filtroExtra ? [{ coluna: b.filtroExtra.coluna, valores: extras }] : [];
+  // tempo dos pedidos do Força de Vendas: consulta própria, sem JOIN
+  if (b.consulta === "tempos") return sqlTemposFv(valores, extras);
   if (comJoin && b.consulta === "estrutura") {
     // empresa: uma só (a primeira digitada), como na tela de Estruturas do AUTCOM
     const sql = sqlEstrutura(valores, extras.map((e) => e.trim()).find(Boolean) ?? null);
@@ -65,6 +69,7 @@ export function completarZeros(valor: string, tamanho: number): string {
 export function conversaoDaBusca(b: BuscaRapida): ((v: string) => string) | null {
   if (b.prefixarMarketplace) return normalizarNumpok;
   if (b.removerPrefixoMarketplace) return removerPrefixoMarketplace;
+  if (b.consulta === "tempos") return dataIso;
   const tamanho = b.completarZeros;
   if (tamanho) return (v) => completarZeros(v, tamanho);
   return null;

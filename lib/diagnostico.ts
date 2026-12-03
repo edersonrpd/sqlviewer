@@ -1,5 +1,6 @@
 import type { Aba } from "./estado";
 import { formatarData } from "./formatacao";
+import { duracao, horaCompacta } from "./forcaVendas";
 import { resumirLog } from "./logs";
 import { campoCSV } from "./exportar";
 import { buscarPerfil, chaveRelacao, linhasLigadas } from "./perfis";
@@ -560,7 +561,54 @@ function itensFv(c: Contexto, r: Relacao) {
   });
 }
 
+/** A partir de quanto tempo cada trecho do pedido do Força de Vendas vira alerta. */
+export const LIMITES_TEMPO_FV = { ateInclusaoMin: 30, ateImportacaoMin: 15 };
+
+/**
+ * Tempo do pedido do Força de Vendas: fim no app → recebido no banco (DATAINCLUSAO) → importado.
+ * Datas no formato do banco; null quando a etapa não aconteceu.
+ */
+function tempoDoPedido(fimTxt: string | null, inclusaoTxt: string | null, importacaoTxt: string | null): Resultado {
+  const fim = dataDoBanco(fimTxt);
+  const inclusao = dataDoBanco(inclusaoTxt);
+  const importacao = dataDoBanco(importacaoTxt);
+  const seg = (a: Date | null, b: Date | null) => (a && b ? (b.getTime() - a.getTime()) / 1000 : null);
+  const ateInclusao = seg(fim, inclusao);
+  const ateImportacao = seg(inclusao, importacao);
+  const total = seg(fim, importacao);
+  if (ateInclusao === null && ateImportacao === null) return null;
+  const hora = (d: Date) => d.toTimeString().slice(0, 8);
+  const partes = [
+    fim ? `Finalizado no app ${hora(fim)}` : null,
+    inclusao ? `recebido no banco ${hora(inclusao)}${ateInclusao !== null ? ` (+${duracao(ateInclusao)})` : ""}` : null,
+    importacao ? `importado ${hora(importacao)}${ateImportacao !== null ? ` (+${duracao(ateImportacao)})` : ""}` : "ainda não importado",
+  ].filter(Boolean);
+  const detalhe = partes.join(" → ");
+  const achados: Achado[] = [];
+  if (ateInclusao !== null && ateInclusao >= LIMITES_TEMPO_FV.ateInclusaoMin * 60)
+    achados.push({
+      nivel: "alerta",
+      titulo: `Pedido levou ${duracao(ateInclusao)} do app até o banco`,
+      detalhe: `${detalhe}. Demora antes da DATAINCLUSAO costuma ser o aparelho sem internet ou sem sincronizar.`,
+    });
+  if (ateImportacao !== null && ateImportacao >= LIMITES_TEMPO_FV.ateImportacaoMin * 60)
+    achados.push({ nivel: "alerta", titulo: `Importação levou ${duracao(ateImportacao)} depois de o pedido chegar ao banco`, detalhe });
+  if (achados.length > 0) return achados;
+  if (total !== null) return { nivel: "info", titulo: `Pedido levou ${duracao(total)} do app até a importação`, detalhe };
+  // ainda não importado: só o trecho até o banco (a espera pela importação é outra regra)
+  return { nivel: "info", titulo: `Pedido levou ${duracao(ateInclusao ?? 0)} do app até o banco`, detalhe };
+}
+
 const REGRAS_FSPEDIDOCAB: Regra[] = [
+  // tempo de cada trecho: app → banco → importação
+  (c) => {
+    const hf = horaCompacta(c.texto("HORAFINAL"));
+    const dp = c.texto("DATAPEDIDO");
+    const di = c.texto("DATAIMPORTACAO");
+    const hi = c.texto("HORAIMPORTACAO");
+    return tempoDoPedido(dp && hf ? `${dp.slice(0, 10)} ${hf}` : null, c.texto("DATAINCLUSAO"), di && hi ? `${di.slice(0, 10)} ${hi}` : null);
+  },
+
   // importação: o pedido importado vira a FATGOR com FGO_NUMPOK = NUMEROPEDIDO
   (c) => {
     const numero = c.texto("NUMEROPEDIDO");
@@ -684,6 +732,8 @@ const REGRAS_FSPEDIDOCAB: Regra[] = [
 ];
 
 REGRAS.FSPEDIDOCAB = REGRAS_FSPEDIDOCAB;
+// resultado da busca "Tempo dos pedidos": o "Diagnóstico de todos" lista os demorados
+REGRAS.FSTEMPOS = [(c) => tempoDoPedido(c.texto("FIM_PEDIDO"), c.texto("DATAINCLUSAO"), c.texto("IMPORTACAO"))];
 REGRAS.LOGNFE = REGRAS_LOGNFE;
 REGRAS.CADITE = REGRAS_CADITE;
 REGRAS.FATAUT = REGRAS_FATAUT;
