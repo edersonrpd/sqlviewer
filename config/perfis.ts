@@ -1227,7 +1227,8 @@ export const BUSCAS_RAPIDAS: BuscaRapida[] = [
     perfil: "HUB_LOG_MARKETPLACES",
     coluna: "produto_id_marketplace",
     exemplo: "MLB1234567890",
-    filtroExtra: { coluna: "id_empresa", rotulo: "id_empresa", exemplo: "obrigatório", obrigatorio: true },
+    // id_empresa = domínio do cliente no HUB (ex.: andraort, refrigas)
+    filtroExtra: { coluna: "id_empresa", rotulo: "Domínio", exemplo: "andraort", obrigatorio: true },
     consulta: "logMarketplaces",
   },
   // itens vendidos de um cliente, com o cabeçalho do pedido (como FATDOR + FATGOR)

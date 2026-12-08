@@ -1,0 +1,6 @@
+id	id_empresa	marketplace_type	produto_codigo_externo	produto_id_marketplace	preco	estoque	evento_data	evento_status	evento_status_adicional	evento_tipo	resolvido	resolvido_usuario_id	resolvido_data	estoque_real	estoque_minimo	dados_cadatrais	promocoes_id	evento_status_adicional_traduzido
+1	andraort	5	01653	52571418318	0.00	23	2026-12-01 14:40:02	Sucesso		AtualizarEstoque	0	\N	\N	0	0	\N	\N	\N
+2	refrigas	0	18157	MLB5348603118	0.00	856	2026-12-01 14:40:02	Sucesso	\N	AtualizarEstoque	0	\N	\N	856	0	{"locations":[{"store_id":"63170856","network_node_id":"BRP2628734631","quantity":856}]}	\N	\N
+3	incrivelequipamentos	0	02717	MLB7991446628	0.00	12	2026-12-01 14:40:02	Erro	429 - Limite de requisições do Mercado Livre excedido para a conta (rate limit).	AtualizarEstoque	0	\N	\N	12	0	GET https://api.mercadolibre.com/user-products/MLBU4599458699/stock	\N	\N
+6	andraort2	0	04393	MLB4700233304	134.68	0	2026-12-01 14:40:02	Erro	Empresa está configurada para utilizar o novo variações e o anúncio parece ter tido sua família modificada, deverá ser sincronizado antes de qualquer alteração!	AtualizarPreco	0	\N	\N	0	0	\N	\N	\N
+16	oldriver	17	05101	1735382671464563965	0.00	12	2026-12-01 14:40:03	Sucesso	\N	AtualizarEstoque	0	\N	\N	12	0	\N	\N	\N
