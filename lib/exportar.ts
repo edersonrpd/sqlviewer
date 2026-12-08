@@ -153,10 +153,11 @@ export function condicaoSql(nome: string, v: Valor, c: Coluna): string {
 
 /**
  * Colunas candidatas a identificar o registro no SELECT gerado, em ordem de preferência:
- * a chave do perfil, a coluna de título, a coluna em destaque (ex.: NUMPOK) e as fixadas na tabela.
+ * a coluna em destaque (ex.: NUMPOK, como no Montar consulta), a chave do perfil, a coluna de
+ * título e as fixadas na tabela.
  */
 export function chavesDoSelect(dados: ResultadoParse, perfil: Perfil | undefined, fixas: readonly number[] = []): string[] {
-  const nomes = [perfil?.chave, perfil?.colunaTitulo, colunaDestaque(dados.colunas, perfil)?.nome, ...fixas.map((j) => dados.colunas[j]?.nome)];
+  const nomes = [colunaDestaque(dados.colunas, perfil)?.nome, perfil?.chave, perfil?.colunaTitulo, ...fixas.map((j) => dados.colunas[j]?.nome)];
   return [...new Set(nomes.filter((n): n is string => !!n))];
 }
 

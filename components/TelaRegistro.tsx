@@ -302,7 +302,7 @@ export function TelaRegistro({ aba, abas, indices, atualizar, dispatch }: Props)
               <div className="[&>*]:w-full [&_button]:w-full [&_button]:justify-center">
                 <BotaoCopiarChamado
                   dados={dados}
-                  tabela={perfil?.tabela}
+                  tabela={perfil?.tabela ?? perfil?.id}
                   chave={chavesDoSelect(dados, perfil, aba.fixas)}
                   linhas={[registro]}
                   colunas={exibidas}
