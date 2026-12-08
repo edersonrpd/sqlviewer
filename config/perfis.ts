@@ -1100,9 +1100,13 @@ export type BuscaRapida = {
   /** junta números escritos em blocos com espaço (chave de acesso "3526 1205 …" como no DANFE) */
   juntarBlocosDeDigitos?: boolean;
   /** segundo campo, opcional, que entra no WHERE com AND (ex.: domínio do cliente no HUB) */
-  filtroExtra?: { coluna: string; rotulo: string; exemplo: string };
-  /** consulta própria no lugar do JOIN pelas relações (ex.: "estrutura": KIT + componentes + cadastro e preços de cada um) */
-  consulta?: "estrutura";
+  /** `obrigatorio`: sem ele não gera SQL (ex.: tabela de log enorme, filtrada pelo índice da empresa) */
+  filtroExtra?: { coluna: string; rotulo: string; exemplo: string; obrigatorio?: boolean };
+  /**
+   * consulta própria no lugar do JOIN pelas relações (ex.: "estrutura": KIT + componentes + cadastro e preços de cada um;
+   * "logMarketplaces": log de atualização de anúncios do HUB com o nome do marketplace)
+   */
+  consulta?: "estrutura" | "logMarketplaces";
   /**
    * no JOIN, colunas de uma tabela repetidas na aba de outra (para filtrar/ordenar ali);
    * padrão: na aba da tabela principal, ou na de `para`
@@ -1214,6 +1218,17 @@ export const BUSCAS_RAPIDAS: BuscaRapida[] = [
     exemplo: "SHML48412293490",
     removerPrefixoMarketplace: true,
     filtroExtra: { coluna: "dominio", rotulo: "Domínio", exemplo: "ulitintas" },
+  },
+  // log de atualização de anúncios (preço/estoque) no HUB: id_empresa obrigatório para usar o índice
+  {
+    id: "hublogmkt",
+    grupo: "HUB",
+    rotulo: "HUB – Log de atualização de anúncios (anúncio ou código externo)",
+    perfil: "HUB_LOG_MARKETPLACES",
+    coluna: "produto_id_marketplace",
+    exemplo: "MLB1234567890",
+    filtroExtra: { coluna: "id_empresa", rotulo: "id_empresa", exemplo: "obrigatório", obrigatorio: true },
+    consulta: "logMarketplaces",
   },
   // itens vendidos de um cliente, com o cabeçalho do pedido (como FATDOR + FATGOR)
   {
@@ -2207,6 +2222,23 @@ export const PERFIS: Perfil[] = [
       },
     ],
     tela: TELA_HUB_PEDIDOS,
+  },
+  {
+    // HUB: log de atualização de preço/estoque enviada aos marketplaces (nome do marketplace pelo JOIN com marketplaces)
+    id: "HUB_LOG_MARKETPLACES",
+    nome: "HUB – Log de atualização de anúncios",
+    tabela: "atualizacao_marketplaces_log",
+    banco: "HUB",
+    assinatura: ["id_empresa", "marketplace_type", "produto_id_marketplace", "evento_status"],
+    colunasPadrao: [
+      "id", "id_empresa", "marketplace", "produto_codigo_externo", "produto_id_marketplace", "preco", "estoque",
+      "estoque_real", "estoque_minimo", "evento_data", "evento_tipo", "evento_status",
+      "evento_status_adicional_traduzido", "resolvido", "resolvido_data",
+    ],
+    colunasFixas: ["produto_id_marketplace"],
+    colunaTitulo: "produto_id_marketplace",
+    chave: "id",
+    graficoSugerido: { modo: "contagem", categoria: "evento_status" },
   },
   {
     id: "HUB_ITENS_PEDIDOS",

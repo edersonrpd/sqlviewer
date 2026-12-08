@@ -34,7 +34,9 @@ export function temJoin(b: BuscaRapida): boolean {
  */
 export function montarConsulta(b: BuscaRapida, valores: string[], comJoin: boolean, extras: string[] = []): string | null {
   if (valores.length === 0) return null;
+  if (b.filtroExtra?.obrigatorio && extras.length === 0) return null;
   valores = valoresDaBusca(b, valores);
+  if (b.consulta === "logMarketplaces") return sqlLogMarketplaces(valores, extras);
   const filtros = b.filtroExtra ? [{ coluna: b.filtroExtra.coluna, valores: extras }] : [];
   if (comJoin && b.consulta === "estrutura") {
     // empresa: uma só (a primeira digitada), como na tela de Estruturas do AUTCOM
@@ -68,4 +70,25 @@ export function conversaoDaBusca(b: BuscaRapida): ((v: string) => string) | null
   const tamanho = b.completarZeros;
   if (tamanho) return (v) => completarZeros(v, tamanho);
   return null;
+}
+
+/**
+ * Log de atualização de anúncios do HUB, com o nome do marketplace. O valor pode ser o
+ * anúncio (produto_id_marketplace) ou o código externo; id_empresa sempre no WHERE
+ * (a tabela é grande: sem ele a consulta trava o banco).
+ */
+export function sqlLogMarketplaces(valores: string[], empresas: string[]): string | null {
+  if (valores.length === 0 || empresas.length === 0) return null;
+  const v = condicaoValores(valores);
+  return [
+    "SELECT l.id, l.id_empresa, l.marketplace_type, m.name AS marketplace, l.produto_codigo_externo,",
+    "       l.produto_id_marketplace, l.preco, l.estoque, l.estoque_real, l.estoque_minimo, l.evento_data,",
+    "       l.evento_tipo, l.evento_status, l.evento_status_adicional_traduzido, l.evento_status_adicional,",
+    "       l.resolvido, l.resolvido_usuario_id, l.resolvido_data, l.promocoes_id, l.dados_cadatrais",
+    "  FROM atualizacao_marketplaces_log l",
+    "  LEFT JOIN marketplaces m ON m.code = l.marketplace_type",
+    ` WHERE l.id_empresa ${condicaoValores(empresas)}`,
+    `   AND (l.produto_id_marketplace ${v} OR l.produto_codigo_externo ${v})`,
+    " ORDER BY l.evento_data DESC;",
+  ].join("\n");
 }
