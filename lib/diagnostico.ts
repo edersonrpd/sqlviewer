@@ -732,7 +732,51 @@ const REGRAS_FSPEDIDOCAB: Regra[] = [
 ];
 
 REGRAS.FSPEDIDOCAB = REGRAS_FSPEDIDOCAB;
+/** Log de atualização de anúncios do HUB: status do envio e causa provável dos erros conhecidos. */
+const REGRAS_HUB_LOG_MARKETPLACES: Regra[] = [
+  (c) => {
+    const status = c.texto("evento_status");
+    const tipo = c.texto("evento_tipo") ?? "Atualização";
+    if (!status) return null;
+    if (/^sucesso$/i.test(status)) return { nivel: "ok", titulo: `${tipo} enviada com sucesso` };
+    if (c.texto("resolvido") === "1") return { nivel: "ok", titulo: `Erro em ${tipo} marcado como resolvido`, detalhe: c.texto("resolvido_data") ?? undefined };
+    const msg = c.texto("evento_status_adicional_traduzido") ?? c.texto("evento_status_adicional") ?? "";
+    const achados: Achado[] = [{ nivel: "erro", titulo: `${tipo} com erro no marketplace`, detalhe: msg.slice(0, 300) || undefined }];
+    if (/\b429\b|rate limit|limite de requisi/i.test(msg))
+      achados.push({ nivel: "info", titulo: "Limite de requisições do marketplace (429)", detalhe: "Temporário: o HUB reenvia sozinho no próximo ciclo. Só investigar se repetir por horas para o mesmo anúncio." });
+    if (/dep[oó]sito\(s\)[^]*inv[aá]lido|NetworkNodeID/i.test(msg))
+      achados.push({ nivel: "alerta", titulo: "Depósito do marketplace inválido ou não mapeado", detalhe: "Conferir em Configurações > Parametrizações (“Anúncio estoque por depósito - Depósito(s) marketplace padrão(ões)”) e/ou Configurações > Mapeamentos." });
+    if (/novo varia[cç][oõ]es|fam[ií]lia modificada|sincronizad/i.test(msg))
+      achados.push({ nivel: "alerta", titulo: "Anúncio precisa ser sincronizado", detalhe: "A família/variações do anúncio mudou no marketplace: sincronizar o anúncio no HUB antes de novas atualizações." });
+    return achados;
+  },
+  (c) => {
+    if (!/preco/i.test(c.texto("evento_tipo") ?? "")) return null;
+    const p = c.numero("preco");
+    return p !== null && p <= 0 ? { nivel: "alerta", titulo: "Atualização de preço com preço zerado" } : null;
+  },
+  (c) => {
+    if (!/estoque/i.test(c.texto("evento_tipo") ?? "")) return null;
+    const enviado = c.numero("estoque");
+    const real = c.numero("estoque_real");
+    const minimo = c.numero("estoque_minimo") ?? 0;
+    if (enviado === null || real === null) return null;
+    if (enviado === real) return { nivel: "ok", titulo: `Estoque enviado igual ao real (${qtd(real)})` };
+    return {
+      nivel: "info",
+      titulo: `Estoque enviado (${qtd(enviado)}) diferente do real (${qtd(real)})`,
+      detalhe: minimo > 0 ? `Estoque mínimo: ${qtd(minimo)} (real − mínimo = ${qtd(real - minimo)})` : undefined,
+    };
+  },
+  (c) => {
+    const r = c.relacionado("HUB_ITENS_PEDIDOS");
+    if (!r) return null;
+    return { nivel: "info", titulo: r.linhas.length > 0 ? `${r.linhas.length} venda(s) deste anúncio na aba de itens do HUB` : "Nenhuma venda deste anúncio na aba de itens do HUB" };
+  },
+];
+
 REGRAS.LOGNFE = REGRAS_LOGNFE;
+REGRAS.HUB_LOG_MARKETPLACES = REGRAS_HUB_LOG_MARKETPLACES;
 REGRAS.CADITE = REGRAS_CADITE;
 REGRAS.FATAUT = REGRAS_FATAUT;
 

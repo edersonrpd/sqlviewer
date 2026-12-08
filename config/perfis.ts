@@ -158,6 +158,11 @@ export type Relacao = {
    * ex.: o pedido do Força de Vendas traz a FATGOR e, por ela, itens, NF-e, fila…
    */
   inversoDesceNoJoin?: boolean;
+  /**
+   * só neste sentido: a outra tabela não enxerga esta (ex.: o log de anúncios do HUB, que
+   * sem o domínio no WHERE trava o banco, não vira consulta sugerida no cadastro do item)
+   */
+  semInverso?: boolean;
   /** tabelas que ficam fora dessa descida (ex.: o pedido do Força de Vendas não passa pelas HUBCIT_*) */
   inversoDesceExceto?: string[];
   /**
@@ -771,6 +776,81 @@ const TELA_DESSIT: Tela = {
 };
 
 /* HUBCIT_LOGPED (banco do Autcom): JSON do pedido recebido do HUB; os dados principais saem do LOG_JSON. */
+/* Log de atualização de anúncios do HUB (atualizacao_marketplaces_log) */
+const DADOS_ENVIADOS = (json: string, rotulo: string, extra: Partial<CampoTela> = {}): CampoTela => ({ coluna: "dados_cadatrais", json, rotulo, ...extra });
+const TELA_HUB_LOG_MARKETPLACES: Tela = {
+  titulo: "Anúncio",
+  etapas: [
+    { rotulo: "Evento", coluna: "evento_data", detalhes: [{ coluna: "evento_tipo", rotulo: "Tipo" }] },
+    { rotulo: "Enviado com sucesso", coluna: "evento_status", feito: ["Sucesso"] },
+    { rotulo: "Resolvido", coluna: "resolvido", feito: ["1"], detalhes: [{ coluna: "resolvido_data", rotulo: "Em" }, { coluna: "resolvido_usuario_id", rotulo: "Usuário" }] },
+  ],
+  subtitulo: [
+    { coluna: "id_empresa", rotulo: "Domínio" },
+    { coluna: "marketplace", rotulo: "Marketplace" },
+    { coluna: "marketplace_type", rotulo: "Tipo do marketplace" },
+    { coluna: "produto_codigo_externo", rotulo: "Código externo" },
+    { coluna: "evento_data", rotulo: "Evento" },
+  ],
+  status: [
+    {
+      coluna: "evento_status",
+      rotulo: "Status",
+      valores: { Sucesso: { texto: "Sucesso", cor: "verde" }, Erro: { texto: "Erro", cor: "vermelho" } },
+    },
+    { coluna: "evento_tipo", rotulo: "Tipo" },
+    {
+      coluna: "resolvido",
+      rotulo: "Resolvido",
+      valores: { "0": { texto: "Não", cor: "amarelo" }, "1": { texto: "Sim", cor: "verde" } },
+    },
+  ],
+  destaques: [
+    { coluna: "preco", rotulo: "Preço enviado", formato: "moeda" },
+    { coluna: "estoque", rotulo: "Estoque enviado" },
+    { coluna: "estoque_real", rotulo: "Estoque real" },
+    { coluna: "estoque_minimo", rotulo: "Estoque mínimo" },
+  ],
+  secoes: [
+    {
+      titulo: "Registro",
+      campos: [
+        { coluna: "id", rotulo: "ID" },
+        { coluna: "id_empresa", rotulo: "Domínio (id_empresa)" },
+        { coluna: "marketplace_type", rotulo: "Tipo do marketplace" },
+        { coluna: "marketplace", rotulo: "Marketplace" },
+        { coluna: "produto_codigo_externo", rotulo: "Código externo (item)" },
+        { coluna: "produto_id_marketplace", rotulo: "Anúncio no marketplace" },
+        { coluna: "promocoes_id", rotulo: "Promoção" },
+      ],
+    },
+    {
+      titulo: "Evento",
+      campos: [
+        { coluna: "evento_data", rotulo: "Data" },
+        { coluna: "evento_tipo", rotulo: "Tipo" },
+        { coluna: "evento_status", rotulo: "Status" },
+        { coluna: "evento_status_adicional", rotulo: "Retorno", largo: true },
+        { coluna: "evento_status_adicional_traduzido", rotulo: "Retorno traduzido", largo: true },
+        { coluna: "resolvido", rotulo: "Resolvido", valores: { "0": "Não", "1": "Sim" } },
+        { coluna: "resolvido_data", rotulo: "Resolvido em" },
+        { coluna: "resolvido_usuario_id", rotulo: "Resolvido por (usuário)" },
+      ],
+    },
+    {
+      titulo: "Dados enviados (JSON)",
+      campos: [
+        DADOS_ENVIADOS("available_quantity", "Quantidade disponível"),
+        DADOS_ENVIADOS("locations.*.store_id", "Depósito (store_id)"),
+        DADOS_ENVIADOS("locations.*.network_node_id", "Network node"),
+        DADOS_ENVIADOS("locations.*.type", "Tipo do depósito"),
+        DADOS_ENVIADOS("locations.*.quantity", "Quantidade por depósito"),
+        { coluna: "dados_cadatrais", rotulo: "Conteúdo", largo: true },
+      ],
+    },
+  ],
+};
+
 const LOG_JSON = (json: string, rotulo: string, extra: Partial<CampoTela> = {}): CampoTela => ({ coluna: "LOG_JSON", json, rotulo, ...extra });
 const VERDADEIRO_FALSO = { true: "Sim", false: "Não" };
 const TELA_HUBCIT_LOGPED: Tela = {
@@ -2240,6 +2320,29 @@ export const PERFIS: Perfil[] = [
     colunaTitulo: "produto_id_marketplace",
     chave: "id",
     graficoSugerido: { modo: "contagem", categoria: "evento_status" },
+    relacoes: [
+      // vendas do mesmo anúncio no mesmo cliente (domínio) do HUB
+      {
+        perfil: "HUB_ITENS_PEDIDOS",
+        colunaOrigem: "produto_id_marketplace",
+        colunaDestino: "anuncio_id",
+        extras: [{ origem: "id_empresa", destino: "dominio" }],
+        rotulo: "Vendas do anúncio (HUBCitel)",
+        foraDoJoin: true,
+        semInverso: true,
+        vazioNormal: "Nenhuma venda deste anúncio na aba de itens do HUB",
+      },
+      // item no Autcom (outro banco): só SELECT à parte em "Ver também"
+      {
+        perfil: "CADITE",
+        colunaOrigem: "produto_codigo_externo",
+        colunaDestino: "ITE_CODITE",
+        rotulo: "Cadastro do item no Autcom (ERP)",
+        foraDoJoin: true,
+        semInverso: true,
+      },
+    ],
+    tela: TELA_HUB_LOG_MARKETPLACES,
   },
   {
     id: "HUB_ITENS_PEDIDOS",

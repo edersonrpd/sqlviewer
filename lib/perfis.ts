@@ -80,7 +80,7 @@ export function ligacoesDoPerfil(perfilId: string, perfis: Perfil[] = PERFIS): L
   for (const p of perfis) {
     if (p.id === perfilId) continue;
     for (const r of p.relacoes ?? []) {
-      if (r.perfil !== perfilId) continue;
+      if (r.perfil !== perfilId || r.semInverso) continue;
       ligacoes.push({
         perfilDestino: p.id,
         colunaOrigem: r.colunaDestino,
