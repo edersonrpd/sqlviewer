@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { colunaDestaque } from "@/lib/destaque";
-import { chavesDoSelect } from "@/lib/exportar";
+import { chavesDoSelect, selectPaiDoPerfil } from "@/lib/exportar";
 import type { Aba } from "@/lib/estado";
 import { buscarPerfil } from "@/lib/perfis";
 import type { FiltroRelacao } from "@/lib/filtragem";
@@ -125,7 +125,7 @@ export function FichaRegistro({ aba, abas, indices, colunasExibidas, onNavegar, 
               <button className="btn" onClick={onAbrirTela} title="Ver este registro como tela de ERP">
                 Abrir como tela
               </button>
-              <BotaoCopiarChamado dados={dados} tabela={perfil?.tabela ?? perfil?.id} chave={chavesDoSelect(dados, perfil, aba.fixas)} linhas={[registro]} colunas={colunasExibidas} rotulo="Copiar para chamado" semLinhas="Nenhuma coluna visível" />
+              <BotaoCopiarChamado dados={dados} tabela={perfil?.tabela ?? perfil?.id} chave={chavesDoSelect(dados, perfil, aba.fixas)} pai={selectPaiDoPerfil(perfil, abas)} linhas={[registro]} colunas={colunasExibidas} rotulo="Copiar para chamado" semLinhas="Nenhuma coluna visível" />
             </div>
           </div>
           <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar campo" className="campo w-full" aria-label="Buscar campo na ficha" />

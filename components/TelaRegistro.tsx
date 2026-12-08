@@ -6,7 +6,7 @@ import type { CorStatus } from "@/config/perfis";
 import { colunaDestaque } from "@/lib/destaque";
 import { csvDoLote, diagnosticar, diagnosticarLote, nivelGeral, temDiagnostico, textoDoLote, type NivelAchado } from "@/lib/diagnostico";
 import { colunasExibidas, type Aba, type Acao } from "@/lib/estado";
-import { chavesDoSelect, nomeArquivo } from "@/lib/exportar";
+import { chavesDoSelect, selectPaiDoPerfil, nomeArquivo } from "@/lib/exportar";
 import { formatarNumero } from "@/lib/formatacao";
 import { buscarPerfil, linhasLigadas } from "@/lib/perfis";
 import { resumoParaChamado } from "@/lib/resumoChamado";
@@ -304,6 +304,7 @@ export function TelaRegistro({ aba, abas, indices, atualizar, dispatch }: Props)
                   dados={dados}
                   tabela={perfil?.tabela ?? perfil?.id}
                   chave={chavesDoSelect(dados, perfil, aba.fixas)}
+                  pai={selectPaiDoPerfil(perfil, abas)}
                   linhas={[registro]}
                   colunas={exibidas}
                   rotulo="Copiar registro"

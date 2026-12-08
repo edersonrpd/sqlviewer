@@ -203,6 +203,12 @@ export type Perfil = {
    * (ex.: o nº da NF-e se repete entre empresas e clientes)
    */
   chaveExtras?: string[];
+  /**
+   * SQL SELECT copiado: filtra pela coluna em destaque do registro pai (ex.: itens da
+   * FATDOR pelo NUMPOK da FATGOR), quando a aba do pai está aberta:
+   * `WHERE coluna IN (SELECT colunaPai FROM pai WHERE destaque = …)`
+   */
+  selectPeloPai?: { perfil: string; coluna: string; colunaPai: string };
   /** coluna-chave destacada em todas as visões (ex.: NUMPOK do pedido) */
   destaque?: { coluna: string; rotulo: string };
   graficoSugerido?: { modo: "contagem" | "soma"; categoria: string; valor?: string };
@@ -1388,6 +1394,7 @@ export const PERFIS: Perfil[] = [
     colunaTitulo: "FDO_CODITE",
     // cada item é identificado pelo próprio AUTOINCREM (FDO_CODITE se repete em vários pedidos)
     chave: "AUTOINCREM",
+    selectPeloPai: { perfil: "FATGOR", coluna: "FDO_SEQGER", colunaPai: "AUTOINCREM" },
     relacoes: [
       { perfil: "CADITE", colunaOrigem: "FDO_CODITE", colunaDestino: "ITE_CODITE", rotulo: "Cadastro do item" },
       // no JOIN do pedido, mostra quais itens são KIT (os componentes vêm pela visão Estrutura)
