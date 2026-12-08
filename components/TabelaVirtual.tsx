@@ -7,6 +7,8 @@ import { colunaDestaque } from "@/lib/destaque";
 import type { Aba } from "@/lib/estado";
 import { alternarOrdenacao } from "@/lib/filtragem";
 import { formatarValor, NOMES_TIPOS } from "@/lib/formatacao";
+import type { CorStatus } from "@/config/perfis";
+import { CORES_STATUS } from "./coresStatus";
 import { buscarPerfil } from "@/lib/perfis";
 import { retangulo, type Celula as PosCelula, type Selecao } from "@/lib/selecao";
 import type { TipoColuna } from "@/lib/tipos";
@@ -73,6 +75,15 @@ export function TabelaVirtual({ aba, colunas, qtdFixas, indices, atualizar, sele
   const idDestaque = useMemo(() => {
     const d = colunaDestaque(dados.colunas, buscarPerfil(aba.perfilId));
     return d ? String(d.j) : null;
+  }, [dados.colunas, aba.perfilId]);
+  // colunas de status do perfil (ex.: evento_status Sucesso/Erro): valor como chip colorido, como na Tela
+  const coresStatus = useMemo(() => {
+    const m = new Map<string, Record<string, { texto: string; cor: CorStatus }>>();
+    for (const st of buscarPerfil(aba.perfilId)?.tela?.status ?? []) {
+      const j = dados.colunas.findIndex((c) => c.nome === st.coluna);
+      if (j >= 0 && st.valores) m.set(String(j), st.valores);
+    }
+    return m;
   }, [dados.colunas, aba.perfilId]);
   const fundoCabecalho = (id: string) =>
     `bg-zinc-100 dark:bg-[#13151d] ${id === idDestaque ? "text-cyan-700 dark:text-cyan-300" : ""}`;
@@ -466,6 +477,7 @@ export function TabelaVirtual({ aba, colunas, qtdFixas, indices, atualizar, sele
                 colFim={colFim}
                 espacoEsquerda={espacoEsquerda}
                 larguraTotal={larguraTotal}
+                coresStatus={coresStatus}
                 onAlternar={alternarLinha}
                 onAbrir={abrirRegistro}
                 onPressionar={pressionar}
@@ -532,6 +544,7 @@ type PropsLinha = {
   onArrastar: (cel: PosCelula) => void;
   onPressionarLinha: (r: number, shift: boolean) => void;
   idDestaque: string | null;
+  coresStatus: Map<string, Record<string, { texto: string; cor: CorStatus }>>;
 };
 
 const LinhaTabela = memo(function LinhaTabela(p: PropsLinha) {
@@ -599,6 +612,14 @@ const LinhaTabela = memo(function LinhaTabela(p: PropsLinha) {
           ) : (
             <Celula valor={v} tipo={col.tipo} />
           )}
+        </div>
+      );
+    }
+    const st = v === null ? undefined : p.coresStatus.get(c.id)?.[v.trim()];
+    if (st) {
+      return (
+        <div className="flex min-w-0 flex-1 items-center truncate px-2" title={v ?? ""}>
+          <span className={`truncate rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${CORES_STATUS[st.cor]}`}>{v}</span>
         </div>
       );
     }

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import type { CorStatus } from "@/config/perfis";
+import { CORES_STATUS as CORES } from "./coresStatus";
 import { colunaDestaque } from "@/lib/destaque";
 import { csvDoLote, diagnosticar, diagnosticarLote, nivelGeral, temDiagnostico, textoDoLote, type NivelAchado } from "@/lib/diagnostico";
 import { colunasExibidas, type Aba, type Acao } from "@/lib/estado";
@@ -549,13 +550,6 @@ function LinhaEtapas({ etapas }: { etapas: EtapaMontada[] }) {
   );
 }
 
-const CORES: Record<CorStatus, string> = {
-  verde: "bg-emerald-100 text-emerald-800 ring-emerald-200 dark:bg-emerald-950 dark:text-emerald-300 dark:ring-emerald-900",
-  amarelo: "bg-amber-100 text-amber-800 ring-amber-200 dark:bg-amber-950 dark:text-amber-300 dark:ring-amber-900",
-  vermelho: "bg-red-100 text-red-800 ring-red-200 dark:bg-red-950 dark:text-red-300 dark:ring-red-900",
-  azul: "bg-blue-100 text-blue-800 ring-blue-200 dark:bg-blue-950 dark:text-blue-300 dark:ring-blue-900",
-  cinza: "bg-zinc-100 text-zinc-700 ring-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:ring-zinc-700",
-};
 
 const CORES_INDICADOR: Record<CorStatus, { caixa: string; valor: string }> = {
   azul: { caixa: "border-blue-300 bg-blue-50 dark:border-blue-800 dark:bg-blue-950/40", valor: "text-blue-900 dark:text-blue-100" },
