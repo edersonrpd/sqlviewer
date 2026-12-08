@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { colunasExibidas, type Aba, type Acao } from "@/lib/estado";
 import { CHAVE_NULL, colunasPorNome, filtrarOrdenar } from "@/lib/filtragem";
-import { chavesDoSelect, gerarTabulado } from "@/lib/exportar";
+import { chavesDoSelect, selectPaiDoPerfil, gerarTabulado } from "@/lib/exportar";
 import { buscarPerfil } from "@/lib/perfis";
 import { limitarSelecao, retangulo, type Selecao } from "@/lib/selecao";
 import { BarraSelecao } from "./BarraSelecao";
@@ -66,6 +66,7 @@ export function AbaConsulta({ aba, abas, dispatch }: { aba: Aba; abas: Aba[]; di
   const perfilAba = buscarPerfil(aba.perfilId);
   const tabelaSql = perfilAba?.tabela ?? perfilAba?.id ?? aba.nome.replace(/\W+/g, "_");
   const chaveSql = useMemo(() => chavesDoSelect(dados, perfilAba, aba.fixas), [dados, perfilAba, aba.fixas]);
+  const paiSql = useMemo(() => selectPaiDoPerfil(perfilAba, abas), [perfilAba, abas]);
   const copiarSelecao = useCallback(async () => {
     if (!ret) return;
     const linhas = indices.slice(ret.r0, ret.r1 + 1);
@@ -208,6 +209,7 @@ export function AbaConsulta({ aba, abas, dispatch }: { aba: Aba; abas: Aba[]; di
             destaque
             tabela={tabelaSql}
             chave={chaveSql}
+            pai={paiSql}
             dados={dados}
             linhas={selecionadasVisiveis}
             colunas={exibidas}

@@ -1,5 +1,7 @@
 import type { Perfil } from "@/config/perfis";
 import { colunaDestaque } from "./destaque";
+import type { Aba } from "./estado";
+import { buscarPerfil } from "./perfis";
 import { formatarValor } from "./formatacao";
 import { identSql, literalSql } from "./sql";
 import type { Coluna, ResultadoParse, Valor } from "./tipos";
@@ -161,15 +163,51 @@ export function chavesDoSelect(dados: ResultadoParse, perfil: Perfil | undefined
   return [...new Set(nomes.filter((n): n is string => !!n))];
 }
 
+/** Filtro do SELECT copiado pelo destaque do registro pai (ver `Perfil.selectPeloPai`). */
+export type SelectPai = { coluna: string; tabelaPai: string; colunaPai: string; destaque: string; destaques: Map<string, string> };
+
+/**
+ * Monta o `SelectPai` do perfil a partir das abas abertas: para cada valor de
+ * `coluna` (ex.: FDO_SEQGER), o destaque (ex.: FGO_NUMPOK) da linha do pai.
+ */
+export function selectPaiDoPerfil(perfil: Perfil | undefined, abas: readonly Aba[]): SelectPai | undefined {
+  const cfg = perfil?.selectPeloPai;
+  const pai = cfg && buscarPerfil(cfg.perfil);
+  if (!cfg || !pai?.destaque) return undefined;
+  const destaques = new Map<string, string>();
+  for (const a of abas) {
+    if (a.perfilId !== pai.id) continue;
+    const jc = a.dados.colunas.findIndex((c) => c.nome === cfg.colunaPai);
+    const jd = a.dados.colunas.findIndex((c) => c.nome === pai.destaque!.coluna);
+    if (jc < 0 || jd < 0) continue;
+    for (const l of a.dados.linhas) {
+      const k = (l[jc] ?? "").trim();
+      const v = (l[jd] ?? "").trim();
+      if (k && v && !destaques.has(k)) destaques.set(k, v);
+    }
+  }
+  return destaques.size === 0 ? undefined : { coluna: cfg.coluna, tabelaPai: pai.tabela ?? pai.id, colunaPai: cfg.colunaPai, destaque: pai.destaque.coluna, destaques };
+}
+
 /**
  * SELECT que busca de volta os registros copiados, para a programação analisar.
  * O WHERE usa a primeira coluna candidata (`chave`) que existe no resultado e está
  * preenchida em todos os registros: `WHERE CHAVE IN (…)`. Sem nenhuma, cada registro é
  * identificado pelos valores das colunas copiadas (textos longos ficam de fora).
  */
-export function gerarSelect(dados: ResultadoParse, linhas: number[], colunas: number[], tabela: string, chave?: string | readonly string[]): string {
+export function gerarSelect(dados: ResultadoParse, linhas: number[], colunas: number[], tabela: string, chave?: string | readonly string[], pai?: SelectPai): string {
   const cols = colunasSql(dados, colunas);
   const cabeca = `SELECT ${colunas.length === dados.colunas.length ? "*" : cols.map((c) => c.nome).join(", ")}\nFROM ${identSql(tabela)}`;
+  if (pai) {
+    // ex.: itens da FATDOR pelo NUMPOK do pedido (FATGOR)
+    const jp = dados.colunas.findIndex((c) => c.nome === pai.coluna);
+    const ds = jp < 0 ? [] : linhas.map((i) => pai.destaques.get((dados.linhas[i][jp] ?? "").trim()));
+    if (ds.length > 0 && ds.every((d) => d !== undefined)) {
+      const vs = [...new Set(ds as string[])].map(literalSql);
+      const cond = vs.length === 1 ? `= ${vs[0]}` : `IN (${vs.join(", ")})`;
+      return `${cabeca}\nWHERE ${identSql(pai.coluna)} IN (SELECT ${identSql(pai.colunaPai)} FROM ${identSql(pai.tabelaPai)} WHERE ${identSql(pai.destaque)} ${cond});`;
+    }
+  }
   const candidatas = chave === undefined ? [] : typeof chave === "string" ? [chave] : chave;
   let jChave = -1;
   for (const nome of candidatas) {
@@ -236,7 +274,7 @@ export const FORMATOS_COPIA: { id: FormatoCopia; rotulo: string; descricao: stri
 ];
 
 /** Texto da seleção/resultado no formato escolhido. */
-export function gerarFormato(formato: FormatoCopia, dados: ResultadoParse, linhas: number[], colunas: number[], tabela: string, chave?: string | readonly string[]): string {
+export function gerarFormato(formato: FormatoCopia, dados: ResultadoParse, linhas: number[], colunas: number[], tabela: string, chave?: string | readonly string[], pai?: SelectPai): string {
   switch (formato) {
     case "tabulado":
       return gerarTabulado(dados, linhas, colunas);
@@ -249,7 +287,7 @@ export function gerarFormato(formato: FormatoCopia, dados: ResultadoParse, linha
     case "insert":
       return gerarInsert(dados, linhas, colunas, tabela);
     case "select":
-      return gerarSelect(dados, linhas, colunas, tabela, chave);
+      return gerarSelect(dados, linhas, colunas, tabela, chave, pai);
     case "texto":
       return gerarTextoTabela(dados, linhas, colunas);
     case "lista":

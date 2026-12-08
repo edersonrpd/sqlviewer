@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PERFIS } from "@/config/perfis";
 import { estadoInicial, reducer } from "../estado";
-import { chavesDoSelect, gerarCSV, gerarInsert, gerarSelect, neutralizarFormula } from "../exportar";
+import { chavesDoSelect, gerarCSV, gerarInsert, gerarSelect, neutralizarFormula, type SelectPai } from "../exportar";
 import { condicaoValores } from "../join";
 import { parsearConsulta } from "../parser";
 import { lerSessao, serializarSessao } from "../sessao";
@@ -127,6 +127,16 @@ describe("SELECT copiado: WHERE só pela coluna que identifica o registro", () =
     expect(gerarSelect(g, [0], [1, 2], "FATGOR", chavesDoSelect(g, fatgor))).toBe(
       "SELECT FGO_NUMDOC, FGO_NUMPOK\nFROM FATGOR\nWHERE FGO_NUMPOK = 'MLB_SHML48745974906';",
     );
+  });
+
+  it("FATDOR: WHERE pelo NUMPOK do pedido (aba FATGOR aberta)", () => {
+    const itens = parsearConsulta("AUTOINCREM\tFDO_SEQGER\tFDO_CODITE\n555\t00300000000372132003\t000123");
+    const pai: SelectPai = { coluna: "FDO_SEQGER", tabelaPai: "FATGOR", colunaPai: "AUTOINCREM", destaque: "FGO_NUMPOK", destaques: new Map([["00300000000372132003", "MLB_SHML48745974906"]]) };
+    expect(gerarSelect(itens, [0], [2], "FATDOR", ["AUTOINCREM"], pai)).toBe(
+      "SELECT FDO_CODITE\nFROM FATDOR\nWHERE FDO_SEQGER IN (SELECT AUTOINCREM FROM FATGOR WHERE FGO_NUMPOK = 'MLB_SHML48745974906');",
+    );
+    // sem o NUMPOK do pedido, continua pela chave
+    expect(gerarSelect(itens, [0], [2], "FATDOR", ["AUTOINCREM"], { ...pai, destaques: new Map() })).toBe("SELECT FDO_CODITE\nFROM FATDOR\nWHERE AUTOINCREM = 555;");
   });
 
   it("consulta genérica: usa a coluna fixada na tabela", () => {
