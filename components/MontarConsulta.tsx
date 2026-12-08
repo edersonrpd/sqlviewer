@@ -87,7 +87,8 @@ export function MontarConsulta() {
             onChange={(e) => setTextoExtra(e.target.value)}
             placeholder={`${busca.filtroExtra.rotulo}: ${busca.filtroExtra.exemplo}`}
             aria-label={busca.filtroExtra.rotulo}
-            title={`${busca.filtroExtra.rotulo} (opcional; vários: separe por vírgula)`}
+            title={`${busca.filtroExtra.rotulo} (${busca.filtroExtra.obrigatorio ? "obrigatório" : "opcional"}; vários: separe por vírgula)`}
+            aria-required={busca.filtroExtra.obrigatorio}
           />
         )}
         {podeJoin && (
@@ -117,6 +118,9 @@ export function MontarConsulta() {
           >
             Rodar no banco do {banco}
           </span>
+        )}
+        {busca.filtroExtra?.obrigatorio && valores.length > 0 && extras.length === 0 && (
+          <span className="text-xs text-amber-700 dark:text-amber-400">Informe o {busca.filtroExtra.rotulo}: sem ele a consulta trava o banco</span>
         )}
         {aviso && <span className="text-xs text-emerald-600">{aviso}</span>}
       </div>
