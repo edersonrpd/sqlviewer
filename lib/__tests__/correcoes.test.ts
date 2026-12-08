@@ -121,6 +121,14 @@ describe("SELECT copiado: WHERE só pela coluna que identifica o registro", () =
     );
   });
 
+  it("FATGOR: WHERE pelo NUMPOK, não pelo AUTOINCREM", () => {
+    const fatgor = PERFIS.find((p) => p.id === "FATGOR")!;
+    const g = parsearConsulta("AUTOINCREM\tFGO_NUMDOC\tFGO_NUMPOK\n00300000000372132003\t000000446986\tMLB_SHML48745974906");
+    expect(gerarSelect(g, [0], [1, 2], "FATGOR", chavesDoSelect(g, fatgor))).toBe(
+      "SELECT FGO_NUMDOC, FGO_NUMPOK\nFROM FATGOR\nWHERE FGO_NUMPOK = 'MLB_SHML48745974906';",
+    );
+  });
+
   it("consulta genérica: usa a coluna fixada na tabela", () => {
     const g = parsearConsulta("COD\tNOME\tUF\n7\tAna\tSP");
     expect(gerarSelect(g, [0], [1, 2], "T", chavesDoSelect(g, undefined, [0]))).toBe("SELECT NOME, UF\nFROM T\nWHERE COD = 7;");
