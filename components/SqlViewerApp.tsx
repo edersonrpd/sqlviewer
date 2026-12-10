@@ -252,25 +252,30 @@ function BarraAbas({ estado, dispatch }: { estado: typeof estadoInicial; dispatc
             </div>
           );
         })}
-        <button
-          className={`ml-1 inline-flex h-7 shrink-0 items-center gap-1 rounded-[7px] border px-2.5 text-[12.5px] font-medium whitespace-nowrap transition ${
-            estado.ativa === null
-              ? "border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-400/50 dark:bg-blue-500/15 dark:text-blue-200"
-              : "border-transparent text-blue-600 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-500/10"
-          }`}
-          onClick={() => dispatch({ tipo: "ativar", id: null })}
-        >
-          <IconeMais className="h-3.5 w-3.5" /> Nova consulta
-        </button>
       </nav>
+
+      {/* fora da faixa que rola: sempre visível, mesmo com muitas abas */}
+      <div className="relative shrink-0 pl-1">
+        <span
+          aria-hidden
+          className="pointer-events-none absolute top-0 right-full bottom-0 w-10 bg-gradient-to-r from-transparent to-[#f4f5f7] dark:to-[#0b0c14]"
+        />
+      <button
+        className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-[7px] border px-2.5 text-[12.5px] font-medium whitespace-nowrap transition ${
+          estado.ativa === null
+            ? "border-blue-300 bg-blue-50 text-blue-700 dark:border-blue-400/50 dark:bg-blue-500/15 dark:text-blue-200"
+            : "border-transparent text-blue-600 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-500/10"
+        }`}
+        title="Nova consulta"
+        onClick={() => dispatch({ tipo: "ativar", id: null })}
+      >
+        <IconeMais className="h-3.5 w-3.5" /> Nova consulta
+      </button>
+      </div>
 
       {/* fora da faixa que rola: lista de abas e "Fechar todas" (dá para desfazer) */}
       {estado.abas.length > 1 && (
         <div ref={refLista} className="relative flex shrink-0 items-center gap-1 pl-1.5">
-          <span
-            aria-hidden
-            className="pointer-events-none absolute top-0 right-full bottom-0 w-10 bg-gradient-to-r from-transparent to-[#f4f5f7] dark:to-[#0b0c14]"
-          />
           <button
             className="inline-flex h-[26px] items-center gap-1 rounded-[7px] border border-zinc-900/[0.12] bg-white px-2 font-mono text-[11.5px] font-semibold text-zinc-600 transition hover:border-zinc-400 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300"
             title="Todas as abas abertas"
@@ -283,6 +288,17 @@ function BarraAbas({ estado, dispatch }: { estado: typeof estadoInicial; dispatc
           </button>
           {lista && (
             <div role="menu" className="painel absolute top-full right-0 z-50 mt-2 max-h-[60vh] w-64 animate-surgir overflow-auto p-1 shadow-lg">
+              <button
+                role="menuitem"
+                className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-[13px] font-medium text-blue-600 hover:bg-zinc-100 dark:text-blue-300 dark:hover:bg-zinc-800"
+                onClick={() => {
+                  dispatch({ tipo: "ativar", id: null });
+                  setLista(false);
+                }}
+              >
+                <IconeMais className="h-3.5 w-3.5" /> Nova consulta
+              </button>
+              <div className="my-1 border-t border-zinc-200 dark:border-zinc-700" />
               {estado.abas.map((a) => (
                 <button
                   key={a.id}
