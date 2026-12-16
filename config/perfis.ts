@@ -122,6 +122,21 @@ export type Tela = {
   secoes: SecaoTela[];
 };
 
+export type HistoricoTela = {
+  /** colunas que identificam o registro logado (as linhas iguais nelas formam uma linha do tempo) */
+  grupo: string[];
+  data: string;
+  hora?: string;
+  /** o que aconteceu (ex.: MCA_DESCRI: INCLUSÃO, BAIXA…) */
+  evento: string;
+  /** cor por trecho do evento (sem diferenciar maiúsculas e acentos); a 1ª que aparecer vence */
+  cores?: { contem: string; cor: CorStatus }[];
+  /** mostrados em cada operação (ex.: tela e operador) */
+  detalhes?: CampoTela[];
+  /** fora da comparação "o que mudou" (chave, data/hora do log…) */
+  ignorar?: string[];
+};
+
 export type Relacao = {
   /** id do perfil da outra tabela */
   perfil: string;
@@ -251,6 +266,11 @@ export type Perfil = {
   /** layout da visão "Tela"; colunas não citadas vão para "Outros campos" */
 
   tela?: Tela;
+  /**
+   * tabela de log: na Tela, linha do tempo com todas as linhas do mesmo grupo (ex.: mesma
+   * parcela), em ordem de data/hora, mostrando o que mudou de uma operação para a outra
+   */
+  historico?: HistoricoTela;
 };
 
 const SIM_NAO = { S: "Sim", N: "Não" };
@@ -1627,6 +1647,128 @@ export const PERFIS: Perfil[] = [
     chave: "AUTOINCREM",
     graficoSugerido: { modo: "contagem", categoria: "MCA_DESCRI" },
     rotulosInversos: { MOVCAR: "Movimentação de cartões" },
+    historico: {
+      grupo: ["MCA_NUMPOK", "MCA_PARCEL", "MCA_CODEMP"],
+      data: "MCA_DTALOG",
+      hora: "MCA_HORLOG",
+      evento: "MCA_DESCRI",
+      cores: [
+        { contem: "ESTORNO", cor: "vermelho" },
+        { contem: "EXCLUS", cor: "vermelho" },
+        { contem: "BAIXA", cor: "verde" },
+        { contem: "INCLUS", cor: "azul" },
+        { contem: "ALTERA", cor: "amarelo" },
+      ],
+      detalhes: [
+        { coluna: "MCA_NOMFRM", rotulo: "Tela" },
+        { coluna: "MCA_OPELOG", rotulo: "Operador" },
+      ],
+      ignorar: ["AUTOINCREM", "MCA_DTALOG", "MCA_HORLOG", "MCA_DESCRI", "MCA_NOMFRM", "MCA_OPELOG"],
+    },
+    tela: {
+      titulo: "Log",
+      subtitulo: [
+        { coluna: "MCA_NUMDUP", rotulo: "Duplicata" },
+        { coluna: "MCA_PARCEL", rotulo: "Parcela" },
+        { coluna: "MCA_CODEMP", rotulo: "Empresa" },
+        { coluna: "MCA_CODCLI", rotulo: "Cliente" },
+        { coluna: "MCA_CODCAR", rotulo: "Cartão" },
+      ],
+      indicadores: [
+        {
+          coluna: "MCA_DESCRI",
+          rotulo: "Operação",
+          detalhes: [
+            { coluna: "MCA_DTALOG", rotulo: "Em", hora: "MCA_HORLOG" },
+            { coluna: "MCA_NOMFRM", rotulo: "Tela" },
+            { coluna: "MCA_OPELOG", rotulo: "Operador" },
+          ],
+          corPorTexto: {
+            coluna: "MCA_DESCRI",
+            regras: [
+              { contem: "ESTORNO", cor: "vermelho" },
+              { contem: "BAIXA", cor: "verde" },
+              { contem: "ALTERA", cor: "amarelo" },
+            ],
+          },
+        },
+      ],
+      destaques: [
+        { coluna: "MCA_VALORI", rotulo: "Valor original", formato: "moeda" },
+        { coluna: "MCA_VALDUP", rotulo: "Valor da duplicata", formato: "moeda" },
+        { coluna: "MCA_VALSTA", rotulo: "Saldo (VALSTA)", formato: "moeda" },
+        { coluna: "MCA_VALTAX", rotulo: "Tarifa", formato: "moeda" },
+        { coluna: "MCA_VALREC", rotulo: "Recebido", formato: "moeda" },
+        { coluna: "MCA_PERCAR", rotulo: "% cartão", formato: "percentual" },
+      ],
+      secoes: [
+        {
+          titulo: "Datas",
+          campos: [
+            { coluna: "MCA_DTACAD", rotulo: "Cadastro" },
+            { coluna: "MCA_DTAVEN", rotulo: "Vencimento" },
+            { coluna: "MCA_DTABAI", rotulo: "Baixa" },
+            { coluna: "MCA_DTAREC", rotulo: "Recebimento" },
+            { coluna: "MCA_DTABAN", rotulo: "Banco" },
+            { coluna: "MCA_DTACUP", rotulo: "Cupom" },
+          ],
+        },
+        {
+          titulo: "Baixa",
+          campos: [
+            { coluna: "MCA_TIPBAI", rotulo: "Tipo de baixa" },
+            { coluna: "MCA_OPEBAI", rotulo: "Operador da baixa" },
+            { coluna: "MCA_HISBAI", rotulo: "Histórico da baixa", largo: true },
+            { coluna: "MCA_CHACON", rotulo: "Chave de conciliação", largo: true },
+            { coluna: "MCA_FORBTX", rotulo: "Fornecedor da tarifa" },
+            { coluna: "MCA_PORBAI", rotulo: "Portador da baixa" },
+            { coluna: "MCA_CTABAI", rotulo: "Conta da baixa" },
+            { coluna: "MCA_CTABTX", rotulo: "Conta da tarifa" },
+            { coluna: "MCA_CTADEB", rotulo: "Conta de débito" },
+            { coluna: "MCA_DOCBAN", rotulo: "Doc. banco" },
+            { coluna: "MCA_DOCBTX", rotulo: "Doc. tarifa" },
+            { coluna: "MCA_DOCDEB", rotulo: "Doc. débito" },
+            { coluna: "MCA_DOCFRE", rotulo: "Doc. frete" },
+          ],
+        },
+        {
+          titulo: "Valores de marketplace",
+          campos: [
+            { coluna: "MCA_VALANT", rotulo: "Antecipado", formato: "moeda" },
+            { coluna: "MCA_TAXANT", rotulo: "Tarifa da antecipação", formato: "moeda" },
+            { coluna: "MCA_FREMKT", rotulo: "Frete marketplace", formato: "moeda" },
+            { coluna: "MCA_FREANT", rotulo: "Frete antecipado", formato: "moeda" },
+            { coluna: "MCA_FREPED", rotulo: "Frete do pedido", formato: "moeda" },
+            { coluna: "MCA_CUPMKT", rotulo: "Cupom marketplace", formato: "moeda" },
+            { coluna: "MCA_VALAJU", rotulo: "Ajuste", formato: "moeda" },
+            { coluna: "MCA_BRUANT", rotulo: "Bruto antecipado", formato: "moeda" },
+            { coluna: "MCA_TAXFIX", rotulo: "Tarifa fixa", formato: "moeda" },
+          ],
+        },
+        {
+          titulo: "Pedido",
+          campos: [
+            { coluna: "MCA_DOCUME", rotulo: "Documento" },
+            { coluna: "MCA_NUMCCD", rotulo: "Nº no cartão" },
+            { coluna: "MCA_NUMNSU", rotulo: "NSU" },
+            { coluna: "MCA_CONTRO", rotulo: "Controle" },
+            { coluna: "MCA_CODVEN", rotulo: "Vendedor" },
+            { coluna: "MCA_CONPAG", rotulo: "Condição de pagamento" },
+            { coluna: "MCA_HIST01", rotulo: "Histórico 1", largo: true },
+            { coluna: "MCA_HIST02", rotulo: "Histórico 2", largo: true },
+          ],
+        },
+        {
+          titulo: "Execução",
+          recolhida: true,
+          campos: [
+            { coluna: "MCA_NOMEXE", rotulo: "Programa" },
+            { coluna: "MCA_VEREXE", rotulo: "Versão" },
+            { coluna: "MCA_DTAEXE", rotulo: "Data", hora: "MCA_HOREXE" },
+          ],
+        },
+      ],
+    },
   },
   {
     id: "HUBCIT_INFPED",

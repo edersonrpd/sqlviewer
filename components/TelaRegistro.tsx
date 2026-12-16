@@ -14,6 +14,8 @@ import { resumoParaChamado } from "@/lib/resumoChamado";
 import { fontesJson } from "@/lib/jsonVisao";
 import { lerNFe } from "@/lib/nfe";
 import { ResumoNFe } from "./ResumoNFe";
+import { HistoricoLog } from "./HistoricoLog";
+import { montarHistorico } from "@/lib/historico";
 import { sqlCadastros, sqlJoin } from "@/lib/join";
 import {
   cadastrosPendentes,
@@ -102,6 +104,12 @@ export function TelaRegistro({ aba, abas, indices, atualizar, dispatch }: Props)
     const xml = fontesJson(aba, registro, abas).find((f) => f.formato === "xml");
     return xml ? lerNFe(xml.texto) : null;
   }, [aba, registro, abas]);
+
+  // tabela de log: as operações do mesmo registro logado, em ordem (ex.: LOGMCA)
+  const historico = useMemo(
+    () => (registro === undefined ? [] : montarHistorico(dados, registro, perfil)),
+    [dados, registro, perfil],
+  );
 
   if (registro === undefined || !tela) {
     return <p className="p-8 text-center text-sm text-zinc-500">Nenhum registro corresponde aos filtros atuais.</p>;
@@ -234,6 +242,8 @@ export function TelaRegistro({ aba, abas, indices, atualizar, dispatch }: Props)
             {diagnostico && <PainelDiagnostico diagnostico={diagnostico} />}
 
             {nfe && <ResumoNFe nfe={nfe} />}
+
+            <HistoricoLog operacoes={historico} onAbrir={(i) => atualizar({ registroTela: i })} />
 
             {/* valores principais */}
             {tela.destaques.length > 0 && (
