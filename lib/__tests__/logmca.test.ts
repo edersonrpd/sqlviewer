@@ -24,3 +24,10 @@ describe("LOGMCA – log da movimentação de cartões", () => {
     expect(sql).toContain("MLB_SHML48409012995");
   });
 });
+
+describe("LOGMCA no JOIN do pedido", () => {
+  it("o JOIN pelo NUMPOK traz o log da MOVCAR", () => {
+    const sql = montarConsulta(buscaRapida("numpok")!, ["SHML48409012995"], true)!;
+    expect(sql).toContain("LOGMCA");
+  });
+});
