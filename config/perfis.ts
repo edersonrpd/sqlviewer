@@ -1218,6 +1218,7 @@ export const BUSCAS_RAPIDAS: BuscaRapida[] = [
   // pedidos em que o item aparece (CADITE → FATDOR)
   { id: "item", grupo: "Autcom", rotulo: "Pedido – CADITE", perfil: "CADITE", coluna: "ITE_CODITE", exemplo: "00004" },
   { id: "fataut", grupo: "Autcom", rotulo: "FATAUT – NUMDOC", perfil: "FATAUT", coluna: "FAT_NUMDOC", exemplo: "000000970818", completarZeros: 12 },
+  { id: "logmca", grupo: "Autcom", rotulo: "LOGMCA – log de cartões (NUMPOK)", perfil: "LOGMCA", coluna: "MCA_NUMPOK", exemplo: "SHML48409012995", prefixarMarketplace: true },
   { id: "nfe", grupo: "Autcom", rotulo: "LOGNFE – NUMDOC", perfil: "LOGNFE", coluna: "NFE_NUMDOC", exemplo: "000000053684", completarZeros: 12 },
   // chave que o cliente manda no chamado: log da NF-e, XML e o pedido (FATGOR) da nota
   {
@@ -1594,6 +1595,34 @@ export const PERFIS: Perfil[] = [
     destaque: { coluna: "MCA_NUMPOK", rotulo: "NUMPOK" },
     colunasPadrao: ["MCA_NUMPOK", "MCA_VALORI", "MCA_VALDUP", "MCA_VALSTA", "MCA_VALTAX", "MCA_VALREC", "MCA_HIST01"],
     rotulosInversos: { FATGOR: "Pedido (cabeçalho)" },
+    // histórico de cada alteração do registro (inclusão, baixa, estorno…): só no "Ver também"
+    relacoes: [
+      {
+        perfil: "LOGMCA",
+        colunaOrigem: "MCA_NUMPOK",
+        colunaDestino: "MCA_NUMPOK",
+        rotulo: "Log da movimentação de cartões",
+        foraDoJoin: true,
+      },
+    ],
+  },
+  {
+    // LOGMCA: log da MOVCAR, uma linha por operação (MCA_DESCRI: INCLUSÃO, ALTERAÇÃO, BAIXA, ESTORNO…)
+    id: "LOGMCA",
+    nome: "Log da movimentação de cartões",
+    tabela: "LOGMCA",
+    assinatura: ["MCA_NUMPOK", "MCA_DTALOG", "MCA_HORLOG", "MCA_NOMFRM"],
+    destaque: { coluna: "MCA_NUMPOK", rotulo: "NUMPOK" },
+    colunasPadrao: [
+      "MCA_DTALOG", "MCA_HORLOG", "MCA_DESCRI", "MCA_NOMFRM", "MCA_OPELOG", "MCA_NUMPOK", "MCA_NUMDUP", "MCA_PARCEL",
+      "MCA_DTAVEN", "MCA_DTABAI", "MCA_DTAREC", "MCA_VALORI", "MCA_VALDUP", "MCA_VALSTA", "MCA_VALTAX", "MCA_VALREC",
+      "MCA_VALANT", "MCA_FREMKT", "MCA_FREANT", "MCA_PERCAR", "MCA_HISBAI", "MCA_DOCBAN", "MCA_CHACON",
+    ],
+    colunasFixas: ["MCA_DTALOG", "MCA_HORLOG"],
+    colunaTitulo: "MCA_DESCRI",
+    chave: "AUTOINCREM",
+    graficoSugerido: { modo: "contagem", categoria: "MCA_DESCRI" },
+    rotulosInversos: { MOVCAR: "Movimentação de cartões" },
   },
   {
     id: "HUBCIT_INFPED",
