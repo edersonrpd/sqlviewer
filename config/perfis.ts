@@ -1595,14 +1595,18 @@ export const PERFIS: Perfil[] = [
     destaque: { coluna: "MCA_NUMPOK", rotulo: "NUMPOK" },
     colunasPadrao: ["MCA_NUMPOK", "MCA_VALORI", "MCA_VALDUP", "MCA_VALSTA", "MCA_VALTAX", "MCA_VALREC", "MCA_HIST01"],
     rotulosInversos: { FATGOR: "Pedido (cabeçalho)" },
-    // histórico de cada alteração do registro (inclusão, baixa, estorno…): só no "Ver também"
+    // histórico de cada alteração do registro (inclusão, baixa, estorno…); entra também no JOIN do pedido
     relacoes: [
       {
         perfil: "LOGMCA",
         colunaOrigem: "MCA_NUMPOK",
         colunaDestino: "MCA_NUMPOK",
+        // cada parcela tem o próprio log: sem isto o JOIN cruza o log de uma parcela com a outra
+        extras: [
+          { origem: "MCA_PARCEL", destino: "MCA_PARCEL" },
+          { origem: "MCA_CODEMP", destino: "MCA_CODEMP" },
+        ],
         rotulo: "Log da movimentação de cartões",
-        foraDoJoin: true,
       },
     ],
   },
