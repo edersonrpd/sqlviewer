@@ -162,6 +162,14 @@ const REGRAS: Record<string, Regra[]> = {
           };
     },
 
+    // pedido vindo do Força de Vendas: app de origem pelo prefixo do NUMPOK
+    (c) => {
+      const fv = c.relacionado("FSPEDIDOCAB");
+      if (!fv || fv.linhas.length === 0) return null;
+      const app = appForcaVendas(c.texto("FGO_NUMPOK"));
+      return app ? { nivel: "info", titulo: `Pedido do Força de Vendas, app ${app}` } : null;
+    },
+
     // pedido de e-commerce sem NUMPOK
     (c) => {
       const mensagens = ["FGO_MEN001", "FGO_MEN002", "FGO_MENEXP"].map((m) => c.texto(m) ?? "").join(" ");
@@ -599,7 +607,21 @@ function tempoDoPedido(fimTxt: string | null, inclusaoTxt: string | null, import
   return { nivel: "info", titulo: `Pedido levou ${duracao(ateInclusao ?? 0)} do app até o banco`, detalhe };
 }
 
+/** App do Força de Vendas pelo prefixo do nº do pedido (= NUMPOK): AC → Acacia, V → Faith. */
+export function appForcaVendas(numero: string | null | undefined): string | null {
+  const n = (numero ?? "").trim().toUpperCase();
+  if (n.startsWith("AC")) return "Acacia";
+  if (n.startsWith("V")) return "Faith";
+  return null;
+}
+
 const REGRAS_FSPEDIDOCAB: Regra[] = [
+  // app de origem, pelo prefixo do nº do pedido
+  (c) => {
+    const app = appForcaVendas(c.texto("NUMEROPEDIDO"));
+    return app ? { nivel: "info", titulo: `Pedido do app ${app}` } : null;
+  },
+
   // tempo de cada trecho: app → banco → importação
   (c) => {
     const hf = horaCompacta(c.texto("HORAFINAL"));
