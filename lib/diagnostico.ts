@@ -737,6 +737,19 @@ const REGRAS_FSPEDIDOCAB: Regra[] = [
     const ped = c.relacionado("FATGOR");
     const cliente = c.texto("CODIGOCLIENTE");
     const diferencas: string[] = [];
+    // cliente novo do app: o código C… não existe no Autcom; confere a importação dele na FSCLIENTE
+    const novo = c.relacionado("FSCLIENTE");
+    if (novo && novo.linhas.length > 0) {
+      const l = novo.linhas[0];
+      const importado = c.valorEm(novo, l, "CLI_IMPORTADO") === "S";
+      if (!importado)
+        return {
+          nivel: "alerta",
+          titulo: "Cliente novo do app ainda não importado (FSCLIENTE)",
+          detalhe: `Cliente ${cliente} (${c.valorEm(novo, l, "CLI_NOMCLI") ?? "sem nome"}) com CLI_IMPORTADO ≠ S: o pedido depende do cadastro dele no Autcom.`,
+        };
+      return { nivel: "ok", titulo: `Cliente novo do app importado${c.valorEm(novo, l, "CLI_DATAIMPORTACAO") ? ` em ${c.valorEm(novo, l, "CLI_DATAIMPORTACAO")}` : ""}` };
+    }
     if (ped && ped.linhas.length === 1) {
       const doPedido = c.valorEm(ped, ped.linhas[0], "FGO_CODCLI");
       if (cliente && doPedido && cliente !== doPedido) diferencas.push(`Cliente ${cliente} no Força de Vendas, ${doPedido} na FATGOR (FGO_CODCLI)`);

@@ -70,7 +70,7 @@ describe("Força de Vendas (FSPEDIDOCAB × FSPEDIDOITENS)", () => {
     expect(montarConsulta(b, ["AC_179631108144524-004"], false)).toBe("SELECT * FROM FSPEDIDOCAB WHERE NUMEROPEDIDO = 'AC_179631108144524-004';");
     const sql = montarConsulta(b, ["AC_179631108144524-004"], true)!;
     const marcadores = sql.match(/>>\w+/g)!;
-    expect(marcadores.slice(0, 5)).toEqual([">>FSPEDIDOCAB", ">>FSPEDIDOITENS", ">>CADITE", ">>FSPEDIDOITENSTINTA", ">>FATGOR"]);
+    expect(marcadores.slice(0, 6)).toEqual([">>FSPEDIDOCAB", ">>FSPEDIDOITENS", ">>CADITE", ">>FSPEDIDOITENSTINTA", ">>FSCLIENTE", ">>FATGOR"]);
     // a FATGOR desce pelas relações dela: itens, cliente, NF-e, fila…
     expect(marcadores).toEqual(expect.arrayContaining([">>FATDOR", ">>CADCLI", ">>LOGNFE", ">>FATAUT"]));
     // sem subir de volta para o próprio Força de Vendas, nem para o HUB (outro banco)
@@ -79,8 +79,8 @@ describe("Força de Vendas (FSPEDIDOCAB × FSPEDIDOITENS)", () => {
     // outra integração: nada nas tabelas do HUB
     expect(sql).not.toContain("HUBCIT");
     expect(sql).toContain("LEFT JOIN FSPEDIDOITENS t1\n       ON t1.NUMEROPEDIDO = t0.NUMEROPEDIDO");
-    expect(sql).toContain("LEFT JOIN FATGOR t4\n       ON t4.FGO_NUMPOK = t0.NUMEROPEDIDO");
-    expect(sql).toContain("LEFT JOIN FATDOR t5\n       ON t5.FDO_SEQGER = t4.AUTOINCREM");
+    expect(sql).toContain("LEFT JOIN FATGOR t5\n       ON t5.FGO_NUMPOK = t0.NUMEROPEDIDO");
+    expect(sql).toContain("LEFT JOIN FATDOR t6\n       ON t6.FDO_SEQGER = t5.AUTOINCREM");
     expect(sql.endsWith(" WHERE t0.NUMEROPEDIDO = 'AC_179631108144524-004';")).toBe(true);
   });
 
@@ -201,5 +201,29 @@ describe("Tela do pedido do Força de Vendas", () => {
   it("mostra o app de origem no subtítulo", () => {
     const t = montarTela(parsearConsulta(CAB), 0, buscarPerfil("FSPEDIDOCAB"));
     expect(t.subtitulo.find((c) => c.rotulo === "App")?.texto).toBe("Acacia");
+  });
+});
+
+describe("Cliente novo do app (FSCLIENTE)", () => {
+  const CLI = [
+    '"CLI_CODIGOCLIENTE","CLI_CGCCPF","CLI_C_G_C_","CLI_NOMCLI","CLI_LIBERADO","CLI_IMPORTADO","CLI_DATAIMPORTACAO","CLI_HORAIMPORTACAO"',
+    '"C000079124126311711","1","13357989000137","CAIO CESAR","S","N","2026-12-17","14:17:32"',
+  ].join("\n");
+  const PED = [
+    '"NUMEROPEDIDO","DATAPEDIDO","CODIGOCLIENTE","TOTALLIQUIDO","LIBERADO","IMPORTADO","CPFCNPJ"',
+    '"V001000079123126591711","2026-12-17","C000079124126311711","4296.15","S","N","13357989000137"',
+  ].join("\n");
+
+  it("reconhece a tabela e liga ao pedido pelo código do cliente", () => {
+    expect(perfilDe(CLI)).toBe("FSCLIENTE");
+    expect(montarConsulta(buscaRapida("fscliente")!, ["C000079124126311711"], false)).toBe(
+      "SELECT * FROM FSCLIENTE WHERE CLI_CODIGOCLIENTE = 'C000079124126311711';",
+    );
+  });
+
+  it("diagnóstico: cliente novo ainda não importado", () => {
+    const s = abrir(PED, CLI);
+    const d = diagnosticar(s.abas[0], 0, s.abas);
+    expect(d.achados.map((a) => a.titulo)).toContain("Cliente novo do app ainda não importado (FSCLIENTE)");
   });
 });

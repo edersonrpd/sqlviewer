@@ -1292,6 +1292,14 @@ export const BUSCAS_RAPIDAS: BuscaRapida[] = [
   // Força de Vendas (app de terceiros): o pedido cai na FSPEDIDOCAB/FSPEDIDOITENS e, ao ser importado,
   // vira a FATGOR com FGO_NUMPOK = NUMEROPEDIDO; o JOIN traz também o pedido do Autcom e o resto do fluxo
   { id: "fspedido", grupo: "Força de Vendas", rotulo: "Força de Vendas – Pedido", perfil: "FSPEDIDOCAB", coluna: "NUMEROPEDIDO", exemplo: "AC_179631108144524-004" },
+  {
+    id: "fscliente",
+    grupo: "Força de Vendas",
+    rotulo: "Força de Vendas – Cliente novo",
+    perfil: "FSCLIENTE",
+    coluna: "CLI_CODIGOCLIENTE",
+    exemplo: "C000079124126311711",
+  },
   // pedidos do Força de Vendas com o item, com o cabeçalho de cada pedido
   {
     id: "fsitem",
@@ -2228,6 +2236,8 @@ export const PERFIS: Perfil[] = [
       { perfil: "FSPEDIDOITENS", colunaOrigem: "NUMEROPEDIDO", colunaDestino: "NUMEROPEDIDO", rotulo: "Itens do pedido" },
       // produtos tintométricos do pedido (cor preparada): ficam numa tabela à parte
       { perfil: "FSPEDIDOITENSTINTA", colunaOrigem: "NUMEROPEDIDO", colunaDestino: "NUMEROPEDIDO", rotulo: "Itens tintométricos" },
+      // cliente cadastrado no app (código C…): fica na FSCLIENTE até ser importado para a CADCLI
+      { perfil: "FSCLIENTE", colunaOrigem: "CODIGOCLIENTE", colunaDestino: "CLI_CODIGOCLIENTE", rotulo: "Cliente novo do app" },
     ],
     // os códigos vêm do Autcom (cliente, vendedor, empresa…): SELECT individual em "Ver também"
     cadastros: [
@@ -2442,6 +2452,22 @@ export const PERFIS: Perfil[] = [
       // a CADITE não traz no JOIN dela todos os pedidos do Força de Vendas com o item
       { perfil: "CADITE", colunaOrigem: "CODIGOPRODUTO", colunaDestino: "ITE_CODITE", rotulo: "Cadastro do item", inversoForaDoJoin: true },
     ],
+  },
+  {
+    // cliente cadastrado no app do Força de Vendas; ao ser importado vira cliente da CADCLI
+    id: "FSCLIENTE",
+    nome: "Força de Vendas – Cliente novo",
+    assinatura: ["CLI_CODIGOCLIENTE", "CLI_IMPORTADO"],
+    colunasPadrao: [
+      "CLI_CODIGOCLIENTE", "CLI_NOMCLI", "CLI_FANSOB", "CLI_CGCCPF", "CLI_C_G_C_", "CLI_CIDADE", "CLI_CODVEN",
+      "CLI_DTACAD", "CLI_LIBERADO", "CLI_IMPORTADO", "CLI_DATAIMPORTACAO", "CLI_HORAIMPORTACAO", "CLI_STATUSIMP",
+    ],
+    colunasFixas: ["CLI_CODIGOCLIENTE"],
+    colunaTitulo: "CLI_CODIGOCLIENTE",
+    colunaNome: "CLI_NOMCLI",
+    chave: "CLI_CODIGOCLIENTE",
+    graficoSugerido: { modo: "contagem", categoria: "CLI_IMPORTADO" },
+    rotulosInversos: { FSPEDIDOCAB: "Pedidos do cliente" },
   },
   {
     // itens tintométricos do pedido do Força de Vendas (tinta com cor); sem código do produto, só a descrição
