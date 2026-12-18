@@ -196,3 +196,10 @@ describe("app do Força de Vendas pelo prefixo do pedido", () => {
     expect(appForcaVendas("SHML123")).toBeNull();
   });
 });
+
+describe("Tela do pedido do Força de Vendas", () => {
+  it("mostra o app de origem no subtítulo", () => {
+    const t = montarTela(parsearConsulta(CAB), 0, buscarPerfil("FSPEDIDOCAB"));
+    expect(t.subtitulo.find((c) => c.rotulo === "App")?.texto).toBe("Acacia");
+  });
+});

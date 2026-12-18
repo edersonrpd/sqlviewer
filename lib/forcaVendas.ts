@@ -25,3 +25,11 @@ export function duracao(segundos: number): string {
   if (m > 0) return `${neg}${m} min${s ? ` ${String(s).padStart(2, "0")} s` : ""}`;
   return `${neg}${s} s`;
 }
+
+/** App do Força de Vendas pelo prefixo do nº do pedido (= NUMPOK): AC → Acacia, V → Faith. */
+export function appForcaVendas(numero: string | null | undefined): string | null {
+  const n = (numero ?? "").trim().toUpperCase();
+  if (n.startsWith("AC")) return "Acacia";
+  if (n.startsWith("V")) return "Faith";
+  return null;
+}

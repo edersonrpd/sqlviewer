@@ -3,7 +3,7 @@ import { decodificarChave, descreverChave } from "./chaveAcesso";
 import { textoResumoLog } from "./logs";
 import { colunaDestaque } from "./destaque";
 import { formatarValor } from "./formatacao";
-import { horaCompacta } from "./forcaVendas";
+import { appForcaVendas, horaCompacta } from "./forcaVendas";
 import { literalSql } from "./sql";
 import type { Coluna, ResultadoParse, Valor } from "./tipos";
 
@@ -109,6 +109,7 @@ export function montarCampo(dados: ResultadoParse, linha: Valor[], j: number, de
     else if (def?.formato === "log") texto = textoResumoLog(raw) ?? formatarValor(raw, col.tipo);
     else if (def?.formato === "json") texto = jsonIndentado(raw) ?? formatarValor(raw, col.tipo);
     else if (def?.formato === "horaCompacta") texto = horaCompacta(raw) ?? "";
+    else if (def?.formato === "appForcaVendas") texto = appForcaVendas(raw) ?? "Não identificado";
     else texto = formatarValor(raw, col.tipo);
   }
   if (def?.hora) {
