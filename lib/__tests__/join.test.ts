@@ -33,11 +33,12 @@ describe("sqlJoin", () => {
         // pedido do Força de Vendas pelo NUMPOK e, um nível abaixo, os itens dele
         "       '' AS `>>FSPEDIDOCAB`, t11.*,",
         "       '' AS `>>FSPEDIDOITENS`, t12.*,",
+        "       '' AS `>>FSPEDIDOITENSTINTA`, t13.*,",
         // NF-e do pedido e, um nível abaixo, o XML pela chave de acesso
-        "       '' AS `>>LOGNFE`, t13.*,",
-        "       '' AS `>>XMLNFE`, t14.*,",
-        "       '' AS `>>ADTCLI`, t15.*,",
-        "       '' AS `>>FATAUT`, t16.*",
+        "       '' AS `>>LOGNFE`, t14.*,",
+        "       '' AS `>>XMLNFE`, t15.*,",
+        "       '' AS `>>ADTCLI`, t16.*,",
+        "       '' AS `>>FATAUT`, t17.*",
         "  FROM FATGOR t0",
         "  LEFT JOIN FATDOR t1\n       ON t1.FDO_SEQGER = t0.AUTOINCREM AND t0.AUTOINCREM <> ''",
         "  LEFT JOIN CADITE t2\n       ON t2.ITE_CODITE = t1.FDO_CODITE AND t1.FDO_CODITE <> ''",
@@ -51,13 +52,14 @@ describe("sqlJoin", () => {
         "  LEFT JOIN HUBCIT_LOGPED t10\n       ON t10.LOG_PEDIDO = t0.FGO_NUMPOK AND t0.FGO_NUMPOK <> ''",
         "  LEFT JOIN FSPEDIDOCAB t11\n       ON t11.NUMEROPEDIDO = t0.FGO_NUMPOK AND t0.FGO_NUMPOK <> ''",
         "  LEFT JOIN FSPEDIDOITENS t12\n       ON t12.NUMEROPEDIDO = t11.NUMEROPEDIDO AND t11.NUMEROPEDIDO <> ''",
+        "  LEFT JOIN FSPEDIDOITENSTINTA t13\n       ON t13.NUMEROPEDIDO = t11.NUMEROPEDIDO AND t11.NUMEROPEDIDO <> ''",
         // nota do pedido: mesma fatura, cliente e empresa
-        "  LEFT JOIN LOGNFE t13\n       ON t13.NFE_NUMDOC = t0.FGO_NUMFAT AND t0.FGO_NUMFAT <> ''\n      AND t13.NFE_CODCLI = t0.FGO_CODCLI\n      AND t13.NFE_CODEMP = t0.FGO_CODEMP",
-        "  LEFT JOIN XMLNFE t14\n       ON t14.NFE_ACESSO = t13.NFE_ACESSO AND t13.NFE_ACESSO <> ''",
+        "  LEFT JOIN LOGNFE t14\n       ON t14.NFE_NUMDOC = t0.FGO_NUMFAT AND t0.FGO_NUMFAT <> ''\n      AND t14.NFE_CODCLI = t0.FGO_CODCLI\n      AND t14.NFE_CODEMP = t0.FGO_CODEMP",
+        "  LEFT JOIN XMLNFE t15\n       ON t15.NFE_ACESSO = t14.NFE_ACESSO AND t14.NFE_ACESSO <> ''",
         // adiantamentos só do pedido: nº do documento + espécie + empresa
-        "  LEFT JOIN ADTCLI t15\n       ON t15.ADT_NUMDOC = t0.FGO_NUMDOC AND t0.FGO_NUMDOC <> ''\n      AND t15.ADT_ESPDOC = t0.FGO_ESPDOC\n      AND t15.ADT_CODEMP = t0.FGO_CODEMP",
+        "  LEFT JOIN ADTCLI t16\n       ON t16.ADT_NUMDOC = t0.FGO_NUMDOC AND t0.FGO_NUMDOC <> ''\n      AND t16.ADT_ESPDOC = t0.FGO_ESPDOC\n      AND t16.ADT_CODEMP = t0.FGO_CODEMP",
         // fila do faturamento automático: mesma chave composta (empresa em FAT_EMPDOC)
-        "  LEFT JOIN FATAUT t16\n       ON t16.FAT_NUMDOC = t0.FGO_NUMDOC AND t0.FGO_NUMDOC <> ''\n      AND t16.FAT_ESPDOC = t0.FGO_ESPDOC\n      AND t16.FAT_EMPDOC = t0.FGO_CODEMP",
+        "  LEFT JOIN FATAUT t17\n       ON t17.FAT_NUMDOC = t0.FGO_NUMDOC AND t0.FGO_NUMDOC <> ''\n      AND t17.FAT_ESPDOC = t0.FGO_ESPDOC\n      AND t17.FAT_EMPDOC = t0.FGO_CODEMP",
         " WHERE t0.AUTOINCREM = '00100000000000001001';",
       ].join("\n"),
     );
