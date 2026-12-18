@@ -11,7 +11,8 @@
 /** "log": texto com várias entradas "dd/mm/aaaa hh:mm:ss - mensagem" resumido (mensagens iguais agrupadas). */
 /** "json": texto JSON indentado (se não for JSON válido, aparece como veio). */
 /** "horaCompacta": hora gravada sem separadores ("121800" → 12:18:00), ex.: Força de Vendas. */
-export type FormatoCampo = "moeda" | "percentual" | "chaveAcesso" | "log" | "json" | "horaCompacta";
+/** "appForcaVendas": app de origem pelo prefixo do nº do pedido (AC → Acacia, V → Faith). */
+export type FormatoCampo = "moeda" | "percentual" | "chaveAcesso" | "log" | "json" | "horaCompacta" | "appForcaVendas";
 
 export type CorStatus = "verde" | "amarelo" | "vermelho" | "azul" | "cinza";
 
@@ -2253,6 +2254,7 @@ export const PERFIS: Perfil[] = [
         },
       ],
       subtitulo: [
+        { coluna: "NUMEROPEDIDO", rotulo: "App", formato: "appForcaVendas" },
         { coluna: "CODIGOEMPRESA", rotulo: "Empresa" },
         { coluna: "CODIGOCLIENTE", rotulo: "Cliente" },
         { coluna: "CPFCNPJ", rotulo: "CPF/CNPJ" },

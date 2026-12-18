@@ -1,6 +1,7 @@
 import type { Aba } from "./estado";
 import { formatarData } from "./formatacao";
-import { duracao, horaCompacta } from "./forcaVendas";
+import { appForcaVendas, duracao, horaCompacta } from "./forcaVendas";
+export { appForcaVendas };
 import { resumirLog } from "./logs";
 import { campoCSV } from "./exportar";
 import { buscarPerfil, chaveRelacao, linhasLigadas } from "./perfis";
@@ -605,14 +606,6 @@ function tempoDoPedido(fimTxt: string | null, inclusaoTxt: string | null, import
   if (total !== null) return { nivel: "info", titulo: `Pedido levou ${duracao(total)} do app até a importação`, detalhe };
   // ainda não importado: só o trecho até o banco (a espera pela importação é outra regra)
   return { nivel: "info", titulo: `Pedido levou ${duracao(ateInclusao ?? 0)} do app até o banco`, detalhe };
-}
-
-/** App do Força de Vendas pelo prefixo do nº do pedido (= NUMPOK): AC → Acacia, V → Faith. */
-export function appForcaVendas(numero: string | null | undefined): string | null {
-  const n = (numero ?? "").trim().toUpperCase();
-  if (n.startsWith("AC")) return "Acacia";
-  if (n.startsWith("V")) return "Faith";
-  return null;
 }
 
 const REGRAS_FSPEDIDOCAB: Regra[] = [
