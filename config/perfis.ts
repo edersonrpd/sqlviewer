@@ -2449,12 +2449,14 @@ export const PERFIS: Perfil[] = [
     nome: "Força de Vendas – Itens tintométricos",
     assinatura: ["NUMEROPEDIDO", "DESCRICAOTINTA", "MD5KEY"],
     colunasPadrao: [
-      "NUMEROPEDIDO", "DESCRICAOTINTA", "QTDEVENDA", "PRECOTABELA", "DESCONTO", "PRECOVENDA",
+      "NUMEROPEDIDO", "DESCRICAOTINTA", "MD5KEY", "QTDEVENDA", "PRECOTABELA", "DESCONTO", "PRECOVENDA",
       "DESCONTOPEDIDO", "DESCONTOESPECIAL", "PRECOFINAL", "PROMOCAO", "LINHATINTA", "TIPOCOR",
       "CODEMBALAGEM", "VOLUME", "CODIGOEMPRESA", "OBSERVACAO",
     ],
-    colunasFixas: ["DESCRICAOTINTA"],
+    // MD5KEY identifica cada tinta do pedido (parte da chave): sempre à vista e em destaque
+    colunasFixas: ["DESCRICAOTINTA", "MD5KEY"],
     colunaTitulo: "DESCRICAOTINTA",
+    destaque: { coluna: "MD5KEY", rotulo: "MD5" },
     // chave primária: pedido + MD5KEY
     chave: "NUMEROPEDIDO",
     chaveExtras: ["MD5KEY"],
