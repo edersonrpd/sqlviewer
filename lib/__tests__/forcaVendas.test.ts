@@ -117,13 +117,14 @@ describe("Força de Vendas (FSPEDIDOCAB × FSPEDIDOITENS)", () => {
     const s = abrir(CAB, ITENS, FATGOR, fatdor("4"));
     const d = diagnosticar(s.abas[0], 0, s.abas);
     expect(d.pendentes).toEqual([]);
-    expect(d.achados.map((a) => a.nivel)).toEqual(["info", "ok", "ok", "ok"]);
-    expect(d.achados[0]).toEqual({
+    expect(d.achados.map((a) => a.nivel)).toEqual(["info", "info", "ok", "ok", "ok"]);
+    expect(d.achados[0].titulo).toBe("Pedido do app Acacia");
+    expect(d.achados[1]).toEqual({
       nivel: "info",
       titulo: "Pedido levou 9 min 30 s do app até a importação",
       detalhe: "Finalizado no app 12:24:00 → recebido no banco 12:31:20 (+7 min 20 s) → importado 12:33:30 (+2 min 10 s)",
     });
-    expect(d.achados.slice(1).map((a) => a.titulo.replace(/\s/g, " "))).toEqual([
+    expect(d.achados.slice(2).map((a) => a.titulo.replace(/\s/g, " "))).toEqual([
       "Importado em 03/12/2026 12:33:30",
       "9 item(ns) somam R$ 486,27, igual ao total líquido",
       "9 item(ns) iguais aos da FATDOR (código, quantidade e valor)",
@@ -184,5 +185,14 @@ describe("Força de Vendas: tempo do pedido", () => {
       nivel: "alerta",
       titulo: "Pedido levou 1 h 01 min do app até o banco",
     });
+  });
+});
+
+describe("app do Força de Vendas pelo prefixo do pedido", () => {
+  it("AC → Acacia, V → Faith", async () => {
+    const { appForcaVendas } = await import("../diagnostico");
+    expect(appForcaVendas("AC_179631108144524-004")).toBe("Acacia");
+    expect(appForcaVendas("V001000183090126431408")).toBe("Faith");
+    expect(appForcaVendas("SHML123")).toBeNull();
   });
 });
