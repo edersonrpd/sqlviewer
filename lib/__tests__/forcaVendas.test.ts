@@ -70,7 +70,7 @@ describe("Força de Vendas (FSPEDIDOCAB × FSPEDIDOITENS)", () => {
     expect(montarConsulta(b, ["AC_179631108144524-004"], false)).toBe("SELECT * FROM FSPEDIDOCAB WHERE NUMEROPEDIDO = 'AC_179631108144524-004';");
     const sql = montarConsulta(b, ["AC_179631108144524-004"], true)!;
     const marcadores = sql.match(/>>\w+/g)!;
-    expect(marcadores.slice(0, 4)).toEqual([">>FSPEDIDOCAB", ">>FSPEDIDOITENS", ">>CADITE", ">>FATGOR"]);
+    expect(marcadores.slice(0, 5)).toEqual([">>FSPEDIDOCAB", ">>FSPEDIDOITENS", ">>CADITE", ">>FSPEDIDOITENSTINTA", ">>FATGOR"]);
     // a FATGOR desce pelas relações dela: itens, cliente, NF-e, fila…
     expect(marcadores).toEqual(expect.arrayContaining([">>FATDOR", ">>CADCLI", ">>LOGNFE", ">>FATAUT"]));
     // sem subir de volta para o próprio Força de Vendas, nem para o HUB (outro banco)
@@ -79,8 +79,8 @@ describe("Força de Vendas (FSPEDIDOCAB × FSPEDIDOITENS)", () => {
     // outra integração: nada nas tabelas do HUB
     expect(sql).not.toContain("HUBCIT");
     expect(sql).toContain("LEFT JOIN FSPEDIDOITENS t1\n       ON t1.NUMEROPEDIDO = t0.NUMEROPEDIDO");
-    expect(sql).toContain("LEFT JOIN FATGOR t3\n       ON t3.FGO_NUMPOK = t0.NUMEROPEDIDO");
-    expect(sql).toContain("LEFT JOIN FATDOR t4\n       ON t4.FDO_SEQGER = t3.AUTOINCREM");
+    expect(sql).toContain("LEFT JOIN FATGOR t4\n       ON t4.FGO_NUMPOK = t0.NUMEROPEDIDO");
+    expect(sql).toContain("LEFT JOIN FATDOR t5\n       ON t5.FDO_SEQGER = t4.AUTOINCREM");
     expect(sql.endsWith(" WHERE t0.NUMEROPEDIDO = 'AC_179631108144524-004';")).toBe(true);
   });
 

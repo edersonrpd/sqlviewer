@@ -666,13 +666,17 @@ const REGRAS_FSPEDIDOCAB: Regra[] = [
     const r = c.relacionado("FSPEDIDOITENS");
     if (!r) return { pendente: "Itens (FSPEDIDOITENS)" };
     if (r.linhas.length === 0) return { nivel: "erro", titulo: "Pedido sem itens na FSPEDIDOITENS" };
-    const soma = itensFv(c, r).reduce((s, i) => s + i.valor, 0);
+    // os itens tintométricos ficam na FSPEDIDOITENSTINTA e também entram no total
+    const tinta = c.relacionado("FSPEDIDOITENSTINTA");
+    const nTinta = tinta?.linhas.length ?? 0;
+    const soma = itensFv(c, r).reduce((s, i) => s + i.valor, 0) + (tinta ? itensFv(c, tinta).reduce((s, i) => s + i.valor, 0) : 0);
     const liquido = c.numero("TOTALLIQUIDO");
     if (liquido === null) return null;
     const bonif = c.numero("TOTALBONIFICACAO") ?? 0;
-    if (iguais(soma, liquido)) return { nivel: "ok", titulo: `${r.linhas.length} item(ns) somam ${brl(soma)}, igual ao total líquido` };
+    const qtd = `${r.linhas.length} item(ns)${nTinta ? ` + ${nTinta} tintométrico(s)` : ""}`;
+    if (iguais(soma, liquido)) return { nivel: "ok", titulo: `${qtd} somam ${brl(soma)}, igual ao total líquido` };
     if (bonif && iguais(soma, liquido + bonif))
-      return { nivel: "ok", titulo: `${r.linhas.length} item(ns) somam ${brl(soma)}, igual ao total líquido mais a bonificação (${brl(bonif)})` };
+      return { nivel: "ok", titulo: `${qtd} somam ${brl(soma)}, igual ao total líquido mais a bonificação (${brl(bonif)})` };
     return {
       nivel: "alerta",
       titulo: "Soma dos itens diferente do total líquido",

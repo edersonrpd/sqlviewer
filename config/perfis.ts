@@ -2225,6 +2225,8 @@ export const PERFIS: Perfil[] = [
     rotulosInversos: { FATGOR: "Pedido no Autcom (FATGOR)" },
     relacoes: [
       { perfil: "FSPEDIDOITENS", colunaOrigem: "NUMEROPEDIDO", colunaDestino: "NUMEROPEDIDO", rotulo: "Itens do pedido" },
+      // produtos tintométricos do pedido (cor preparada): ficam numa tabela à parte
+      { perfil: "FSPEDIDOITENSTINTA", colunaOrigem: "NUMEROPEDIDO", colunaDestino: "NUMEROPEDIDO", rotulo: "Itens tintométricos" },
     ],
     // os códigos vêm do Autcom (cliente, vendedor, empresa…): SELECT individual em "Ver também"
     cadastros: [
@@ -2438,6 +2440,25 @@ export const PERFIS: Perfil[] = [
       // a CADITE não traz no JOIN dela todos os pedidos do Força de Vendas com o item
       { perfil: "CADITE", colunaOrigem: "CODIGOPRODUTO", colunaDestino: "ITE_CODITE", rotulo: "Cadastro do item", inversoForaDoJoin: true },
     ],
+  },
+  {
+    // itens tintométricos do pedido do Força de Vendas (tinta com cor); sem código do produto, só a descrição
+    id: "FSPEDIDOITENSTINTA",
+    nome: "Força de Vendas – Itens tintométricos",
+    assinatura: ["NUMEROPEDIDO", "DESCRICAOTINTA", "MD5KEY"],
+    colunasPadrao: [
+      "NUMEROPEDIDO", "DESCRICAOTINTA", "QTDEVENDA", "PRECOTABELA", "DESCONTO", "PRECOVENDA",
+      "DESCONTOPEDIDO", "DESCONTOESPECIAL", "PRECOFINAL", "PROMOCAO", "LINHATINTA", "TIPOCOR",
+      "CODEMBALAGEM", "VOLUME", "CODIGOEMPRESA", "OBSERVACAO",
+    ],
+    colunasFixas: ["DESCRICAOTINTA"],
+    colunaTitulo: "DESCRICAOTINTA",
+    // chave primária: pedido + MD5KEY
+    chave: "NUMEROPEDIDO",
+    chaveExtras: ["MD5KEY"],
+    totais: ["QTDEVENDA"],
+    graficoSugerido: { modo: "soma", categoria: "DESCRICAOTINTA", valor: "QTDEVENDA" },
+    rotulosInversos: { FSPEDIDOCAB: "Pedido (cabeçalho)" },
   },
   {
     // HUBCitel (banco do HUB, não do ERP): cabeçalho do pedido, pelo order_id sem prefixo
